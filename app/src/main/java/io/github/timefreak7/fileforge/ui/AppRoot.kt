@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.timefreak7.fileforge.core.DonutRing
 import io.github.timefreak7.fileforge.core.Format
 import io.github.timefreak7.fileforge.core.Limits
 import io.github.timefreak7.fileforge.core.Preset
@@ -61,7 +62,6 @@ import io.github.timefreak7.fileforge.jobs.JobQueue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.hypot
 
 private enum class Tab(val label: String) { Home("Home"), Jobs("Jobs"), Settings("Settings") }
 
@@ -70,6 +70,9 @@ private data class DonutState(
     val center: Offset?,
     val dragPosition: Offset?,
     val hovered: Format? = null,
+    /** The finger has moved since the long-press, so segments count. */
+    val armed: Boolean = false,
+    val inHole: Boolean = false,
 )
 
 private data class OptionsState(val files: List<IncomingFile>, val target: Format)
@@ -231,17 +234,20 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
                             snackbar.currentSnackbarData?.dismiss()
                             donut = if (useList) DonutState(listOf(file), null, null) else DonutState(listOf(file), p, p)
                         },
-                        onMove = { p -> donut = donut?.takeIf { it.dragPosition != null }?.copy(dragPosition = p) ?: donut },
+                        onMove = { p ->
+                            donut?.takeIf { it.dragPosition != null }?.let { d ->
+                                val from = d.center ?: p
+                                val moved = DonutRing.hasMoved(from.x, from.y, p.x, p.y, with(density) { 24.dp.toPx() })
+                                donut = d.copy(dragPosition = p, armed = d.armed || moved)
+                            }
+                        },
                         onEnd = {
                             val d = donut
                             if (d?.dragPosition != null) {
                                 val hovered = d.hovered
-                                val centre = d.center ?: d.dragPosition
-                                val lifted = d.dragPosition
-                                val inHole = hypot(lifted.x - centre.x, lifted.y - centre.y) < with(density) { 52.dp.toPx() }
                                 when {
                                     hovered != null -> convert(d.files, hovered, settings.defaultPreset(hovered))
-                                    inHole -> donut = d.copy(dragPosition = null) // stays open: tap a format
+                                    !d.armed || d.inHole -> donut = d.copy(dragPosition = null) // stays open: tap a format
                                     else -> donut = null // lifted outside the ring = cancel
                                 }
                             }
@@ -287,12 +293,13 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
                     enabled = enabled,
                     center = d.center,
                     dragPosition = d.dragPosition,
-                    onHover = { h -> donut = donut?.copy(hovered = h) },
+                    onHover = { h, inHole -> donut = donut?.copy(hovered = h, inHole = inHole) },
                     onConvert = { convert(d.files, it, settings.defaultPreset(it)) },
                     onOptions = { options = OptionsState(d.files, it); donut = null },
                     onDismiss = { donut = null },
                     label = label,
                     actions = actions,
+                    armed = d.armed,
                 )
             }
         }
