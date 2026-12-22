@@ -11,10 +11,13 @@ jobs:
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # avdmanager and the emulator otherwise look in different folders.
+      ANDROID_AVD_HOME: /home/runner/.android/avd
     strategy:
       fail-fast: false
       matrix:
-        checks: [ui, self-test]
+        checks: [b2, b3, b5, b7, self-test]
     steps:
       - uses: actions/checkout@v4
 
@@ -37,9 +40,15 @@ jobs:
           image="system-images;android-36;google_apis;x86_64"
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$tools/sdkmanager" "platform-tools" "emulator" "$image" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd -n check -k "$image" -d pixel_6
           nohup "$ANDROID_HOME/emulator/emulator" -avd check -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
-          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          for i in $(seq 150); do
+            [ "$(timeout 5 adb shell getprop sys.boot_completed 2> /dev/null)" = 1 ] && break
+            kill -0 $! || break
+            sleep 2
+          done
+          [ "$(timeout 5 adb shell getprop sys.boot_completed)" = 1 ]
           adb shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0'
 
       - name: Install and check
@@ -49,6 +58,9 @@ jobs:
 
       - name: Show what was on screen
         if: failure()
+        timeout-minutes: 2
         run: |
+          tail -40 emulator.log
+          adb get-state
           adb shell uiautomator dump /sdcard/last.xml > /dev/null && adb shell cat /sdcard/last.xml | grep -oE '(text|content-desc)="[^"]+"' | head -60
           adb logcat -d -b crash | tail -60

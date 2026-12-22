@@ -4,7 +4,8 @@
 Drives a debug build on an EMULATOR over adb (it changes rotation, dark mode and font size, then puts
 them back). Install the app first; a fresh install is fine, the first-run folder is picked here.
 
-  python scripts/ui_check.py             the UI checks
+  python scripts/ui_check.py             all the UI checks
+  python scripts/ui_check.py b3 b7       only these
   python scripts/ui_check.py self-test   the app's own Quick self-tests, read off the screen
 """
 import re
@@ -223,7 +224,7 @@ def b3(uri):
     check("B3 a finger that moved onto a segment converts on lift", wait("View", 5, exact=True) is not None)
 
 
-def b7():
+def b7(_uri):
     # A path inside the app's own storage, as a hostile app would send it.
     sh(f"am force-stop {APP}; am start -n {ACTIVITY}")
     wait("Pick files")
@@ -274,10 +275,9 @@ def main():
             self_test()
             return 1 if failures else 0
         uri = shared_uri("ffcheck.pdf")
-        b2(uri)
-        b5(uri)
-        b3(uri)
-        b7()
+        for name, run in (("b2", b2), ("b5", b5), ("b3", b3), ("b7", b7)):
+            if not sys.argv[1:] or name in sys.argv[1:]:
+                run(uri)
     finally:
         for command in ("settings put system user_rotation 0", "settings put system font_scale 1.0", "cmd uimode night no",
                         "rm -f /sdcard/Download/ffcheck.pdf"):
