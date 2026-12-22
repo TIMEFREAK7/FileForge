@@ -14,6 +14,8 @@ import io.github.timefreak7.fileforge.jobs.IncomingFile
 import io.github.timefreak7.fileforge.jobs.JobQueue
 import io.github.timefreak7.fileforge.ui.AppRoot
 import io.github.timefreak7.fileforge.ui.FileForgeTheme
+import io.github.timefreak7.fileforge.ui.filesFromStrings
+import io.github.timefreak7.fileforge.ui.filesToStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -25,12 +27,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) handle(intent)
+        if (savedInstanceState == null) handle(intent) else incoming = savedInstanceState.getStringArrayList(INCOMING)?.let(::filesFromStrings)
         setContent {
             FileForgeTheme {
                 AppRoot(incoming = incoming, onIncomingHandled = { incoming = null }, debugTools = BuildConfig.DEBUG)
             }
         }
+    }
+
+    /** Shared files wait here until the first-run folder is chosen; Android may stop the app meanwhile. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        incoming?.let { outState.putStringArrayList(INCOMING, ArrayList(filesToStrings(it))) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -49,5 +57,9 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             incoming = withContext(Dispatchers.IO) { uris.map { JobQueue.describe(this@MainActivity, it) } }
         }
+    }
+
+    private companion object {
+        const val INCOMING = "incoming"
     }
 }

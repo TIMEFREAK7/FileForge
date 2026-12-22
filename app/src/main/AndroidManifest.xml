@@ -15,10 +15,12 @@
 
         <!-- S3: the only exported component. It is the launcher, the share target and the Open-with target.
              singleTask: a share or Open with reuses the one FileForge window (onNewIntent) instead of
-             stacking a new copy inside the sending app. -->
+             stacking a new copy inside the sending app.
+             configChanges: Compose redraws in place, so rotation, dark mode or a font change keeps open edits. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|fontScale|fontWeightAdjustment|density|locale|layoutDirection|keyboard|keyboardHidden|navigation|colorMode"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
