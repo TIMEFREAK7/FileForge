@@ -2,7 +2,10 @@ pluginManagement {
     repositories {
         google()
         mavenCentral()
-        gradlePluginPortal()
+        gradlePluginPortal {
+            // The portal's copies of the Kotlin plugin descriptors differ from Maven Central's, which are the ones pinned.
+            content { excludeGroupByRegex("org\\.jetbrains\\.kotlin.*") }
+        }
     }
 }
 
