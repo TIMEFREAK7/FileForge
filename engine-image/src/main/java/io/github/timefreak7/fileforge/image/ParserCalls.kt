@@ -11,6 +11,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SharedMemory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -64,6 +65,8 @@ class ParserCalls<T : Any>(
         }
         val bundle = try {
             withTimeoutOrNull(timeoutMs) { result.await() }
+        } catch (e: CancellationException) {
+            throw e // the caller stopped waiting (job cancelled, thumbnail scrolled away); the parser is fine
         } catch (e: DeadObjectException) {
             drop(service, false)
             throw ParserFailure("This file crashed the converter, so it was skipped.")

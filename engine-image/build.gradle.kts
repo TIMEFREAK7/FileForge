@@ -16,6 +16,9 @@ android {
         aidl = true
     }
 
+    // Android classes do nothing in unit tests instead of throwing.
+    testOptions.unitTests.isReturnDefaultValues = true
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -34,6 +37,7 @@ dependencies {
     implementation(libs.exifinterface)
     implementation(libs.coroutines.android)
 
+    testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)
 }
