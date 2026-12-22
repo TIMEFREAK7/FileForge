@@ -106,8 +106,22 @@ def open_with(uri):
     sh(f"am start -n {ACTIVITY} -a android.intent.action.VIEW -d {uri} -t application/pdf --grant-read-uri-permission")
 
 
+def density():
+    return int(re.findall(r"\d+", sh("wm density"))[-1]) / 160
+
+
 def undo_enabled():
-    n = wait("Undo", 5, exact=True)
+    # Undo is the last item of the toolbar, which scrolls sideways under this hint.
+    hint = wait("Drag to draw.", 5)
+    if hint is None:
+        return False
+    y = centre(hint)[1] + 40 * density()
+    n = find("Undo", exact=True)
+    for _ in range(4):
+        if n is not None:
+            break
+        sh(f"input swipe 600 {y:.0f} 100 {y:.0f} 300")
+        n = find("Undo", exact=True)
     if n is None:
         return False
     # Compose puts "enabled" on the button around the label.
@@ -216,12 +230,17 @@ def b3(uri):
         sh("input keyevent BACK")
         sh(f"am force-stop {APP}; am start -n {ACTIVITY}")
         wait("Long-press to convert again", 15)
-    # A finger that moves still picks: press at the left edge, slide through the hole, up onto the top segment, lift.
-    d = int(re.findall(r"\d+", sh("wm density"))[-1]) / 160
-    cx, up = 132 * d, y - 92 * d
-    sh(f"input motionevent DOWN {x0 + 8} {y}; sleep 1; input motionevent MOVE {cx} {y}; input motionevent MOVE {cx} {up}; "
-       f"input motionevent UP {cx} {up}")
-    check("B3 a finger that moved onto a segment converts on lift", wait("View", 5, exact=True) is not None)
+    # A finger that moves still picks: press at the left edge, slide onto a segment (where the screen says it is), lift.
+    x = x0 + 8
+    sh(f"input motionevent DOWN {x} {y}; sleep 1")
+    segment = wait("JPG pages", 5, exact=True)
+    if segment is None:
+        raise SystemExit("Set-up step failed: the donut did not open.")
+    sx, sy = centre(segment)
+    sh(f"input motionevent MOVE {(x + sx) // 2} {(y + sy) // 2}; input motionevent MOVE {sx} {sy}; sleep 0.2; "
+       f"input motionevent UP {sx} {sy}")
+    check("B3 a finger that moved onto a segment converts on lift", wait(".jpg. Long-press", 20) is not None,
+          f"pressed {x},{y}, lifted {sx},{sy}")
 
 
 def b7(_uri):
