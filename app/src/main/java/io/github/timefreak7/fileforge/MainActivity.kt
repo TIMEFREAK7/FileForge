@@ -1,5 +1,6 @@
 package io.github.timefreak7.fileforge
 
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -52,7 +53,7 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             else -> emptyList()
-        }
+        }.filter { it.scheme == ContentResolver.SCHEME_CONTENT } // a file:// path could name FileForge's own private files
         if (uris.isEmpty()) return
         lifecycleScope.launch {
             incoming = withContext(Dispatchers.IO) { uris.map { JobQueue.describe(this@MainActivity, it) } }
