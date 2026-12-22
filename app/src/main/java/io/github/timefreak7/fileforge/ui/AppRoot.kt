@@ -69,10 +69,11 @@ private data class DonutState(
     val files: List<IncomingFile>,
     val center: Offset?,
     val dragPosition: Offset?,
-    val hovered: Format? = null,
     /** The finger has moved since the long-press, so segments count. */
     val armed: Boolean = false,
-    val inHole: Boolean = false,
+    /** Which segment a point is on, and whether it is in the hole; null until the ring is on screen. */
+    val slotAt: ((Offset) -> Format?)? = null,
+    val inHole: ((Offset) -> Boolean)? = null,
 )
 
 private data class OptionsState(val files: List<IncomingFile>, val target: Format)
@@ -246,11 +247,12 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
                         },
                         onEnd = {
                             val d = donut
-                            if (d?.dragPosition != null) {
-                                val hovered = d.hovered
+                            val lifted = d?.dragPosition
+                            if (d != null && lifted != null) {
+                                val slot = if (d.armed) d.slotAt?.invoke(lifted) else null
                                 when {
-                                    hovered != null -> convert(d.files, hovered, settings.defaultPreset(hovered))
-                                    !d.armed || d.inHole -> donut = d.copy(dragPosition = null) // stays open: tap a format
+                                    slot != null -> convert(d.files, slot, settings.defaultPreset(slot))
+                                    !d.armed || d.inHole?.invoke(lifted) != false -> donut = d.copy(dragPosition = null) // stays open: tap a format
                                     else -> donut = null // lifted outside the ring = cancel
                                 }
                             }
@@ -296,7 +298,7 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
                     enabled = enabled,
                     center = d.center,
                     dragPosition = d.dragPosition,
-                    onHover = { h, inHole -> donut = donut?.copy(hovered = h, inHole = inHole) },
+                    onPlaced = { slotAt, inHole -> donut = donut?.copy(slotAt = slotAt, inHole = inHole) },
                     onConvert = { convert(d.files, it, settings.defaultPreset(it)) },
                     onOptions = { options = OptionsState(d.files, it); donut = null },
                     onDismiss = { donut = null },

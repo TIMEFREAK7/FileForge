@@ -51,7 +51,7 @@ private const val HOLD_FOR_OPTIONS_MS = 600L
  * does not fit the selection stays in place, greyed out, so muscle memory survives.
  *
  * Drag mode ([dragPosition] non-null, finger still down from a long-press): hovering ticks, holding opens
- * options, and the caller commits on lift via [hoveredSlot]. Tap mode: tap = convert, long-press = options.
+ * options, and the caller commits on lift via [onPlaced]'s functions. Tap mode: tap = convert, long-press = options.
  */
 @Composable
 fun DonutOverlay(
@@ -59,8 +59,8 @@ fun DonutOverlay(
     enabled: Set<Format>,
     center: Offset?,
     dragPosition: Offset?,
-    /** The segment under the finger, and whether the finger is in the hole. */
-    onHover: (Format?, Boolean) -> Unit,
+    /** Hands over which segment a point is on, and whether it is in the hole, so a lift is judged by where the finger is. */
+    onPlaced: (slotAt: (Offset) -> Format?, inHole: (Offset) -> Boolean) -> Unit,
     onConvert: (Format) -> Unit,
     onOptions: (Format) -> Unit,
     onDismiss: () -> Unit,
@@ -90,9 +90,8 @@ fun DonutOverlay(
         fun slotAt(p: Offset): Format? = ring.slotAt(p.x, p.y)?.let(slots::getOrNull)?.takeIf { it in enabled }
 
         val hovered = dragPosition?.takeIf { armed }?.let(::slotAt)
-        val inHole = dragPosition != null && ring.inHole(dragPosition.x, dragPosition.y)
         val currentHovered by rememberUpdatedState(hovered)
-        LaunchedEffect(hovered, inHole) { onHover(hovered, inHole) }
+        LaunchedEffect(c, slots, enabled) { onPlaced(::slotAt) { ring.inHole(it.x, it.y) } }
         LaunchedEffect(hovered) {
             if (hovered != null) {
                 view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
