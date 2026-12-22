@@ -232,17 +232,18 @@ def b3(uri):
         sh("input keyevent BACK")
         sh(f"am force-stop {APP}; am start -n {ACTIVITY}")
         wait("Long-press to convert again", 15)
-    # A finger that moves still picks: press at the left edge, slide onto a segment, lift. The segment's place comes from
-    # the press above, because dumping the screen while a finger is down can cancel the touch.
+    # A finger that moves still picks: press near the left edge (the ring is still nudged there), slide onto a segment, lift.
+    # Not in the outer 30 dp: Android takes a slide from there as Back. It gives up on a held finger, but adb gives each
+    # event a new start time, so the hold does not count.
     if segment is None:
         raise SystemExit("Set-up step failed: the donut did not open at the left edge.")
-    x = x0 + 8
+    x = round(40 * density())
     sx, sy = centre(segment)
     steps = "; ".join(f"input motionevent MOVE {x + (sx - x) * i // 4} {y + (sy - y) * i // 4}" for i in range(1, 5))
     sh(f"input motionevent DOWN {x} {y}; sleep 1; {steps}; sleep 0.2; input motionevent UP {sx} {sy}")
     ok = wait(".jpg. Long-press", 20) is not None
     shown = "" if ok else f"; on screen: {[n.get('text') for n in nodes() if n.get('text')]}"
-    check("B3 a finger that moved onto a segment converts on lift", ok, f"pressed {x},{y}, lifted {sx},{sy}{shown}")
+    check("B3 a finger that moved onto a segment converts on lift", ok, f"pressed {x},{y}, lifted {sx},{sy}, navigation mode {sh('settings get secure navigation_mode').strip()}{shown}")
 
 
 def b7(_uri):
