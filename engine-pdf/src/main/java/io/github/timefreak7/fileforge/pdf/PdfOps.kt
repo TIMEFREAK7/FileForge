@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import com.tom_roush.pdfbox.cos.COSBase
+import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.io.ScratchFile
 import com.tom_roush.pdfbox.pdfparser.PDFParser
@@ -211,7 +212,8 @@ object PdfOps {
         if (image.isStencil || image.bitsPerComponent == 1 || image.width * image.height < 40_000) return null
         val originalBytes = image.cosObject.length
         val decoded = try {
-            if (image.softMask != null) return null
+            // JPEG has no transparency: soft masks, explicit masks and colour-key masks all stay as they are.
+            if (image.softMask != null || image.cosObject.containsKey(COSName.MASK)) return null
             image.image
         } catch (e: Exception) {
             return null // a filter PDFBox cannot decode (e.g. JBIG2): keep the original
