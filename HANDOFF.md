@@ -2,10 +2,12 @@
 
 Written 12 Nov 2026 after a full read-through audit. This file is everything needed to start work without the audit conversation.
 
+**Updated 22 Dec 2026:** M0 and M1 are done and merged into `main`. Not yet tried on a phone: next are the owner's phone checks, then M2.
+
 ## 1. Where things are
 
 - **Repository:** `TIMEFREAK7/FileForge` (public, MIT).
-- **All code is on `main`** (merged 12 Nov 2026; last code change 31 Oct 2026, CI green). There is no README and no release.
+- **All code is on `main`** (merged 12 Nov 2026; last code change 31 Oct 2026, CI green; M0 and M1 merged 22 Dec 2026). There is no release.
 - **Read these first:** `docs/spec.md` (the contract), then `docs/phase0.md` to `docs/phase3.md` (what is built, what was measured, known gaps).
 
 FileForge is a Kotlin, Jetpack Compose Android app (minSdk 36) that converts and edits images and PDFs fully offline, for family use. It has no network permission by design.
@@ -40,7 +42,8 @@ These come from the spec's Security table. A change that breaks one is wrong eve
   - `./gradlew assembleRelease assembleDebug assembleDebugAndroidTest :tools:permission-canary:assembleRelease`
   - `./gradlew testDebugUnitTest :core:test :app:lintDebug :jobs:lintDebug :engine-image:lintDebug :engine-pdf:lintDebug`
   - `python3 scripts/check_manifest.py <release apk> --allow-exported scripts/exported-allowlist.txt`
-- **No device here.** Anything that needs a phone (the in-app self-tests, motion, TalkBack, other readers) is run by the owner on a OnePlus 13, who sends screenshots. Say exactly what to tap and what to send back.
+- **An Android 16 emulator runs in CI** (`.github/workflows/device.yml`) on every push: the Quick self-tests and `scripts/ui_check.py` (rotation, donut, Back, shared addresses). The Android 17 emulator does not start on the owner's office laptop.
+- **No phone here.** What the emulator cannot show (motion, TalkBack, other readers, HEIC output) is run by the owner on a OnePlus 13, who sends screenshots. Say exactly what to tap and what to send back.
 - **The audit was a code read, not a run.** Before fixing a bug below, reproduce it: a unit test where the logic is pure, otherwise a new self-test line in `app/ui/SelfTest.kt`.
 - **Small commits, one concern each,** with CI green before moving on. Never skip or disable a test to get green.
 - **Keep the style:** short plain-language comments, user-facing errors in plain words, British spelling in UI text.
@@ -61,6 +64,18 @@ Everything in sections 5 to 8: the bug fixes, the unfinished gates, the missing 
 
 ## 5. Bugs to fix first
 
+**All seven are fixed (22 Dec 2026).** Each one was reproduced first, by a test that failed before its fix:
+
+| # | Test |
+| --- | --- |
+| B1 | Self-test "S13: redaction leaves no trace when pages share one resources list"; `SharedContentTest` |
+| B2, B5, B7 | `scripts/ui_check.py` on the emulator |
+| B3 | `DonutRingTest`; `scripts/ui_check.py` |
+| B4 | `ParserCallsTest` |
+| B6 | Self-test "Compress leaves masked images alone" |
+
+The table below is the audit as written, for the record.
+
 Confidence: **Certain** means the code path leaves no doubt. **Likely** means a strong inference that still needs reproducing.
 
 | # | Problem | Where | Fix direction | Confidence |
@@ -73,27 +88,27 @@ Confidence: **Certain** means the code path leaves no doubt. **Likely** means a 
 | B6 | Compress skips images with a soft mask but not ones with an explicit mask or a colour-key mask, so their transparency is flattened into the JPEG, probably as black. | `PdfOps.recompress` | Also return null when the image has `/Mask`. Add a self-test image with one. | Likely |
 | B7 | A share intent's `EXTRA_STREAM` is not limited to `content://`, so another app could point FileForge at its own private files by `file://` path. Low risk (names are UUIDs), one-line fix. | `MainActivity.handle` | Drop any URI whose scheme is not `content`. | Certain |
 
-Smaller defects, same milestone if cheap:
+Smaller defects. Fixed with M1, except the two marked **open**:
 
 - `JobStore.save` and `load` are `@Synchronized` on an instance, but every caller makes a new `JobStore`, so the lock protects nothing.
 - `ParserCalls.bind` has no timeout; a service that never connects hangs the job.
 - `ImageConverter.withWhiteBackground` never recycles the flattened bitmap.
 - `PdfOps.open` reads `doc.numberOfPages` after `doc.close()` when building the over-limit message.
 - The organiser can add more than `Limits.MAX_FILES_PER_JOB` PDFs, which then throws in `JobQueue.add`; the donut silently drops files past 200.
-- `AppRoot` recomputes `recentOutputs(jobs)` and reads `settings.donutOrder` on every drag frame; `JobQueue.observe` re-parses every `job.json` on every progress tick.
-- `Limits.MAX_IMAGE_PIXELS` of 100 MP means over 1 GB of transient bitmaps across processes; reconsider for slower phones.
+- `AppRoot` recomputes `recentOutputs(jobs)` and reads `settings.donutOrder` on every drag frame; `JobQueue.observe` re-parses every `job.json` on every progress tick. (Recents is fixed. **Open:** the `donutOrder` read and the re-parsing.)
+- **Open, needs the owner's agreement (Q9):** `Limits.MAX_IMAGE_PIXELS` of 100 MP means over 1 GB of transient bitmaps across processes; reconsider for slower phones.
 
 ## 6. Missing against the spec
 
 - **Phase 2 gate still open:** the Full self-test (1,000 mutated PDFs), airplane mode for PDF tools, a real scanned PDF and a real protected PDF.
 - **Phase 3 gate still open:** every on-phone check in `docs/phase3.md` is "Not yet tried".
 - **Phase 4 (video and audio) not started.** `engine-media` holds only a LAME wrapper that encodes a whole buffer in memory and divides by `channels` unchecked; it needs a streaming rewrite. No Media3, no video or audio formats, no share filter for them.
-- **Tests:** `core` has 14 unit tests; `engine-pdf` has one (`FdRandomAccess`). Nothing covers `JobStore` JSON round-trips, `JobQueue.opFor`, or the organiser's `move` and `splitBefore`. S8, S13 and S14 are "Automated" in the spec but exist only as a manual debug self-test. The S4 instrumented test and the 20-files-per-format corpus do not exist. CI compiles the instrumented tests but never runs them.
+- **Tests:** 30 unit tests in `core`, `engine-image` and `engine-pdf`. Nothing covers `JobStore` JSON round-trips, `JobQueue.opFor`, or the organiser's `move` and `splitBefore`. S8, S13 and S14 are checked by the debug self-tests, which CI now runs on an emulator. The S4 instrumented test and the 20-files-per-format corpus do not exist. CI compiles the instrumented tests but never runs them.
 - **Screens and options:** no Folders screen, no page-range option in the options sheet, no "More" segment.
 - **Notifications:** no completion notification; the progress notification has no tap action and no Cancel.
 - **Licences:** the in-app list omits PDFBox-Android (Apache 2.0, ships in the APK).
 - **Visual design:** liquid-glass surfaces, shape morphing, shared-element transitions and the feature icon family are not built.
-- **Repository:** no README, no release, no install notes for family members. `docs/phase0.md` still describes deleted spike code and has a broken table row.
+- **Repository:** no release, no install notes for family members.
 - **CI:** actions are pinned by tag, not commit SHA; there is no scheduled run, so the OSV scan only fires on a push.
 
 ## 7. UI and UX consistency pass
@@ -139,8 +154,8 @@ Each milestone ends with CI green. Do them in order unless the owner's answers c
 
 | # | Milestone | Done when |
 | --- | --- | --- |
-| M0 | Land the project | `main` has a README: what the app is, how to build, how to install, where the spec is. `docs/phase0.md` fixed. |
-| M1 | Correctness | B1 to B7 fixed, each with a test that failed before the fix. The smaller defects in section 5 fixed where cheap. Owner re-runs Quick self-tests on the phone. |
+| M0 (done) | Land the project | `main` has a README: what the app is, how to build, how to install, where the spec is. `docs/phase0.md` fixed. |
+| M1 (done; phone check open) | Correctness | B1 to B7 fixed, each with a test that failed before the fix. The smaller defects in section 5 fixed where cheap. Owner re-runs Quick self-tests on the phone. |
 | M2 | Close the open gates | Owner runs the Phase 2 and Phase 3 phone checklists; results recorded in the phase docs; anything they find is fixed. Unit tests added for `JobStore`, `opFor`, `move`, `splitBefore`. CI gets a weekly schedule and SHA-pinned actions. |
 | M3 | UI consistency | Section 7 done. Owner checks light and dark mode, large font, and TalkBack on the phone. |
 | M4 | Missing v1 pieces, not media | Completion notification with a tap action, licences list, page-range option, dead-donut message, Folders screen (Q8 may change this). |
@@ -150,6 +165,8 @@ Each milestone ends with CI green. Do them in order unless the owner's answers c
 | Release | v1 | Phases 0 to 4 passed, plus S12 (MobSF scan) and S15 (offline key, published SHA-256). |
 
 ## 10. Questions for the owner before starting
+
+Answered 22 Dec 2026: Q1 a branch per milestone, Q3 the app handles it itself, Q4 yes. All three are the defaults below.
 
 Ask these first. Each has a default so work can proceed on the parts that do not depend on the answer.
 
@@ -165,11 +182,11 @@ Ask these first. Each has a default so work can proceed on the parts that do not
 | Q8 | Keep the first-run folder picker, or save to `Documents/FileForge` automatically with no setup, with the picker as an option in Settings? | Keep the picker; raise the alternative again at M4. |
 | Q9 | Which phones will run this, beyond the OnePlus 13: any with less memory, any on Android 17? | Assume slower phones exist; lower `MAX_IMAGE_PIXELS` only with the owner's agreement. |
 | Q10 | Is Phase 4 (video and audio) still wanted for v1, or should v1 ship as images and PDFs? | Still wanted, as M6. |
-| Q11 | Does the release keystore exist yet, with its offline backup (S15)? | Assume not; remind at the Release step. Never handle the key. |
+| Q11 | Does the release keystore exist yet, with its offline backup (S15)? | The key exists on the owner's own drive; the offline backup is not confirmed. Remind at the Release step. Never handle the key. |
 
 ## 11. What was not checked
 
-- Nothing was built or run; the findings come from reading the source.
+- The audit itself built and ran nothing; its findings came from reading the source. M1 has since reproduced B1 to B7.
 - `app/ui/SelfTest.kt` was skimmed, not reviewed line by line.
 - The vendored LAME source, the lockfiles and `gradle/verification-metadata.xml` were not reviewed.
 - Dependency versions were checked for existence, not for compatibility with each other.

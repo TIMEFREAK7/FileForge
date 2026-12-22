@@ -11,7 +11,7 @@ Scope from [spec.md](spec.md#build-phases-and-testing-gates): annotate, sign, fi
 | Page geometry: marks are placed on the page as shown and mapped through /Rotate, so they stay upright on rotated pages (unit-tested) | `core/PageGeometry` |
 | Edit, in the isolated process: pen, highlight (yellow, multiplied, so text stays readable), box, circle, line, Latin text as real PDF text, PNG stamps (signatures, other scripts), form values | `engine-pdf/PdfEdit.edit` |
 | Forms: text, check box, radio and choice fields; values in scripts the form's font cannot show (Devanagari etc.) are drawn by Android and the field is flattened; XFA gives a plain error | `PdfEdit.formFields`, `fillForm` |
-| Redaction (S13): pages with hidden areas are rasterised with the areas painted black; the output is a new file with only page content (no document info, XMP, bookmarks, attachments, comments, links, form fields, structure tree or earlier revisions) | `PdfEdit.redact` |
+| Redaction (S13): pages with hidden areas are rasterised with the areas painted black; the output is a new file with only page content (no document info, XMP, bookmarks, attachments, comments, links, form fields, structure tree or earlier revisions). A page that shares images, forms, patterns or labels with a hidden page is rasterised too (`SharedContent`) | `PdfEdit.redact` |
 | Edit job: the edit spec and stamps sit beside the input copy, so form values are deleted with it when the job is done | `jobs` (`EDIT_PDF`) |
 | Editor screen, signature pad, Signatures in Settings, Home button "Sign & mark up a PDF", donut "Sign & mark up" for one PDF | `app/ui/PdfEditorScreen.kt`, `Signatures.kt` |
 | Self-tests for the gate (debug builds), checked with Android's renderer as the second reader | `SelfTest.editor` |
@@ -39,6 +39,7 @@ Send screenshots of step 1, and of anything that looks wrong.
 | Devanagari text box and form value drawn | Passed (self-test); shaping still to be checked by eye |
 | XFA form gives a clean error | Passed (self-test) |
 | S13 redaction byte search | Passed (self-test) |
+| S13 when pages share one resources list (added 22-12-2026; it failed before the fix: the hidden image was still in the file) | Passed on the CI emulator; not yet run on the phone |
 | Editor on the phone, signed and marked-up PDF opened in another app, Devanagari by eye, real form, Hide, TalkBack | Not yet tried |
 
 The first run failed the form check at 18 dark pixels against 20: the check counted a 9 px tall word in a 400 px render. It now renders at 1200 px with the same threshold.
@@ -49,6 +50,6 @@ The first run failed the form check at 18 dark pixels against 20: the check coun
 - **No pinch zoom**; one page fits the screen. Fine detail on a small page is hard to place.
 - **A placed signature cannot be dragged or resized**: Undo and tap again (three sizes).
 - **Text in other scripts is a picture**: it cannot be selected or searched later (spec: PDFBox does no script shaping).
-- **Redaction rasterises the whole page**, so that page's other text is no longer selectable, and the redacted file drops comments, links, form fields, bookmarks and attachments on every page. That is deliberate (S13): any of them could point back to the hidden content.
+- **Redaction rasterises the whole page**, so that page's other text is no longer selectable. The same goes for other pages that share content with it: in many scanned PDFs that is every page. Also, the redacted file drops comments, links, form fields, bookmarks and attachments on every page. That is deliberate (S13): any of them could point back to the hidden content. Fonts are still shared, and a font cut down to the letters a document uses shows which letters those are, not where.
 - **Drawing tools need sight**; with TalkBack the Form sheet and the text tool's dialog work, placing marks does not.
 - A Devanagari form value on a rotated page is stamped in the page's unrotated orientation (rare for forms).

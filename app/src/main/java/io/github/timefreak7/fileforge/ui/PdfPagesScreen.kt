@@ -1,7 +1,6 @@
 package io.github.timefreak7.fileforge.ui
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -55,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.timefreak7.fileforge.core.Format
+import io.github.timefreak7.fileforge.core.Limits
 import io.github.timefreak7.fileforge.image.ParserFailure
 import io.github.timefreak7.fileforge.jobs.AppSettings
 import io.github.timefreak7.fileforge.jobs.IncomingFile
@@ -94,6 +94,8 @@ fun PdfPagesScreen(start: List<IncomingFile>, onQueued: (String) -> Unit, onClos
 
     val pdfs = remember { mutableStateListOf<LoadedPdf>() }
     val items = remember { mutableStateListOf<PageItem>() }
+    // The pages as first opened; anything else is an unsaved change.
+    var opened by remember { mutableStateOf(emptyList<PageRef>()) }
     var selected by remember { mutableStateOf(setOf<Int>()) }
     var nextKey by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
@@ -105,17 +107,23 @@ fun PdfPagesScreen(start: List<IncomingFile>, onQueued: (String) -> Unit, onClos
     suspend fun askPassword(request: PasswordRequest): Pair<String, Boolean>? =
         PasswordAsk(request, CompletableDeferred()).also { asking = it }.answer.await().also { asking = null }
 
-    fun add(files: List<IncomingFile>) {
+    fun add(files: List<IncomingFile>, opening: Boolean = false) {
         scope.launch {
             loading = true
             val errors = mutableListOf<String>()
             for (f in files) {
+                if (pdfs.size == Limits.MAX_FILES_PER_JOB) {
+                    errors += "Only ${Limits.MAX_FILES_PER_JOB} PDFs fit in one job; the rest were left out."
+                    break
+                }
                 try {
                     val loaded = loadPdf(context, engine, f, dir, ::askPassword) ?: continue
                     if (loaded.removePassword) removePassword = true
                     val input = pdfs.size
                     pdfs += loaded
-                    repeat(loaded.pages) { items += PageItem(nextKey++, PageRef(input, it)) }
+                    val pages = List(loaded.pages) { PageRef(input, it) }
+                    items += pages.map { PageItem(nextKey++, it) }
+                    if (opening) opened = opened + pages
                 } catch (e: ParserFailure) {
                     errors += "${f.name}: ${e.message}"
                 }
@@ -124,7 +132,7 @@ fun PdfPagesScreen(start: List<IncomingFile>, onQueued: (String) -> Unit, onClos
             loading = false
         }
     }
-    LaunchedEffect(Unit) { add(start) }
+    LaunchedEffect(Unit) { add(start, opening = true) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         scope.launch { add(withContext(Dispatchers.IO) { uris.map { JobQueue.describe(context, it) } }) }
     }
@@ -151,12 +159,12 @@ fun PdfPagesScreen(start: List<IncomingFile>, onQueued: (String) -> Unit, onClos
             onDismiss = { ask.answer.complete(null) },
         )
     }
-    BackHandler(onBack = onClose)
+    val close = confirmClose(unsaved = items.map { it.ref } != opened, onClose)
     val chosen = items.filter { it.key in selected }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onClose) { Text("Close") }
+                TextButton(onClick = close) { Text("Close") }
                 Text(
                     if (selected.isEmpty()) "${items.size} pages" else "${selected.size} of ${items.size} selected",
                     style = MaterialTheme.typography.titleLarge,

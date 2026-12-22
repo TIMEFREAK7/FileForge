@@ -97,9 +97,9 @@ class PdfEngineClient(context: Context) : Closeable {
         }.getInt("pages")
     }
 
-    /** Redacts the REDACT areas in [spec] (S13). */
-    suspend fun redact(input: File, spec: File, output: File, password: String? = null, removePassword: Boolean = false): Int =
-        calls.call(isolated, timeout(0, input, spec) * 2, false, readOnly(input), readOnly(spec), writable(output)) { e, (i, s, o) ->
+    /** Redacts the REDACT areas in [spec] (S13). Any of the [pages] may have to be drawn as an image, so the timeout counts them all. */
+    suspend fun redact(input: File, spec: File, output: File, pages: Int, password: String? = null, removePassword: Boolean = false): Int =
+        calls.call(isolated, timeout(pages, input, spec) * 2, false, readOnly(input), readOnly(spec), writable(output)) { e, (i, s, o) ->
             e.redact(i, password.orEmpty(), s, o, removePassword)
         }.getInt("pages")
 

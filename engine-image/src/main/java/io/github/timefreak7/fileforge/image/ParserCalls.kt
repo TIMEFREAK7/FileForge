@@ -11,6 +11,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SharedMemory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -46,7 +47,7 @@ class ParserCalls<T : Any>(
         vararg fds: ParcelFileDescriptor,
         block: (T, Array<out ParcelFileDescriptor>) -> Bundle,
     ): Bundle {
-        val connection = connections[service] ?: bind(service)?.also { connections[service] = it }
+        val connection = connections[service] ?: withTimeoutOrNull(BIND_TIMEOUT_MS) { bind(service) }?.also { connections[service] = it }
             ?: run {
                 fds.forEach { it.close() }
                 throw ParserFailure("The converter could not start.")
@@ -64,6 +65,8 @@ class ParserCalls<T : Any>(
         }
         val bundle = try {
             withTimeoutOrNull(timeoutMs) { result.await() }
+        } catch (e: CancellationException) {
+            throw e // the caller stopped waiting (job cancelled, thumbnail scrolled away); the parser is fine
         } catch (e: DeadObjectException) {
             drop(service, false)
             throw ParserFailure("This file crashed the converter, so it was skipped.")
@@ -114,5 +117,9 @@ class ParserCalls<T : Any>(
 
     override fun close() {
         connections.keys.toList().forEach { drop(it, false) }
+    }
+
+    private companion object {
+        const val BIND_TIMEOUT_MS = 30_000L
     }
 }

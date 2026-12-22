@@ -36,6 +36,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.timefreak7.fileforge.core.DonutRing
 import io.github.timefreak7.fileforge.core.Format
 import io.github.timefreak7.fileforge.core.Limits
 import io.github.timefreak7.fileforge.core.Preset
@@ -58,7 +62,6 @@ import io.github.timefreak7.fileforge.jobs.JobQueue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.hypot
 
 private enum class Tab(val label: String) { Home("Home"), Jobs("Jobs"), Settings("Settings") }
 
@@ -66,10 +69,24 @@ private data class DonutState(
     val files: List<IncomingFile>,
     val center: Offset?,
     val dragPosition: Offset?,
-    val hovered: Format? = null,
+    /** The finger has moved since the long-press, so segments count. */
+    val armed: Boolean = false,
+    /** Which segment a point is on, and whether it is in the hole; null until the ring is on screen. */
+    val slotAt: ((Offset) -> Format?)? = null,
+    val inHole: ((Offset) -> Boolean)? = null,
 )
 
 private data class OptionsState(val files: List<IncomingFile>, val target: Format)
+
+// A donut under a moving finger is not worth restoring; one waiting for a tap is.
+private val DonutSaver: Saver<DonutState?, Any> = listSaver(
+    save = { d -> filesToStrings(d?.takeIf { it.dragPosition == null }?.files.orEmpty()) },
+    restore = { DonutState(filesFromStrings(it), center = null, dragPosition = null) },
+)
+private val OptionsSaver: Saver<OptionsState?, Any> = listSaver(
+    save = { o -> if (o == null) emptyList() else filesToStrings(o.files) + o.target.name },
+    restore = { OptionsState(filesFromStrings(it.dropLast(1)), Format.valueOf(it.last())) },
+)
 
 /** Documents folder as the picker's starting point, so "Documents/Converted" is one tap away. */
 private val DocumentsFolder: Uri =
@@ -85,13 +102,14 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
     val useList = rememberUseListInsteadOfDonut()
 
     var outputTree by remember { mutableStateOf(settings.outputTree) }
-    var tab by remember { mutableStateOf(Tab.Home) }
-    var donut by remember { mutableStateOf<DonutState?>(null) }
-    var options by remember { mutableStateOf<OptionsState?>(null) }
-    var selfTest by remember { mutableStateOf(false) }
-    var pdfPages by remember { mutableStateOf<List<IncomingFile>?>(null) }
-    var editorFile by remember { mutableStateOf<IncomingFile?>(null) }
-    var signaturesOpen by remember { mutableStateOf(false) }
+    // Saved: which screen is open and on which files. Edits made in the editor or organiser are not.
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    var donut by rememberSaveable(stateSaver = DonutSaver) { mutableStateOf(null) }
+    var options by rememberSaveable(stateSaver = OptionsSaver) { mutableStateOf(null) }
+    var selfTest by rememberSaveable { mutableStateOf(false) }
+    var pdfPages by rememberSaveable(stateSaver = FilesSaver) { mutableStateOf(null) }
+    var editorFiles by rememberSaveable(stateSaver = FilesSaver) { mutableStateOf(null) }
+    var signaturesOpen by rememberSaveable { mutableStateOf(false) }
     val jobs by remember { JobQueue.observe(context) }.collectAsStateWithLifecycle(emptyList())
     // Password prompts open by themselves for jobs started in this session; older ones via their Jobs card.
     val sessionStart = remember { System.currentTimeMillis() }
@@ -114,6 +132,9 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
         if (files.isEmpty()) return
         snackbar.currentSnackbarData?.dismiss()
         donut = DonutState(files.take(Limits.MAX_FILES_PER_JOB), center = null, dragPosition = null)
+        if (files.size > Limits.MAX_FILES_PER_JOB) {
+            scope.launch { snackbar.showSnackbar("Only the first ${Limits.MAX_FILES_PER_JOB} of ${files.size} files will be used.") }
+        }
     }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -125,7 +146,7 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
         if (uris.isNotEmpty()) scope.launch { pdfPages = withContext(Dispatchers.IO) { uris.map { JobQueue.describe(context, it) } } }
     }
     val editorPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch { editorFile = withContext(Dispatchers.IO) { JobQueue.describe(context, uri) } }
+        if (uri != null) scope.launch { editorFiles = withContext(Dispatchers.IO) { listOf(JobQueue.describe(context, uri)) } }
     }
 
     // Shared or opened-with files go straight to the donut once an output folder exists.
@@ -158,8 +179,8 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
         OutputFolderScreen(onChoose = { folderPicker.launch(DocumentsFolder) })
         return
     }
-    editorFile?.let { start ->
-        PdfEditorScreen(start, onQueued = { scope.launch { showQueued(it) } }, onClose = { editorFile = null })
+    editorFiles?.let { (start) ->
+        PdfEditorScreen(start, onQueued = { scope.launch { showQueued(it) } }, onClose = { editorFiles = null })
         return
     }
     if (signaturesOpen) {
@@ -207,7 +228,7 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
         ) { padding ->
             when (tab) {
                 Tab.Home -> HomeScreen(
-                    recents = recentOutputs(jobs),
+                    recents = remember(jobs) { recentOutputs(jobs) },
                     contentPadding = padding,
                     onPickFiles = { filePicker.launch(arrayOf("image/*", "application/pdf")) },
                     onEditPdf = { pdfPicker.launch(arrayOf("application/pdf")) },
@@ -217,17 +238,21 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
                             snackbar.currentSnackbarData?.dismiss()
                             donut = if (useList) DonutState(listOf(file), null, null) else DonutState(listOf(file), p, p)
                         },
-                        onMove = { p -> donut = donut?.takeIf { it.dragPosition != null }?.copy(dragPosition = p) ?: donut },
+                        onMove = { p ->
+                            donut?.takeIf { it.dragPosition != null }?.let { d ->
+                                val from = d.center ?: p
+                                val moved = DonutRing.hasMoved(from.x, from.y, p.x, p.y, with(density) { 24.dp.toPx() })
+                                donut = d.copy(dragPosition = p, armed = d.armed || moved)
+                            }
+                        },
                         onEnd = {
                             val d = donut
-                            if (d?.dragPosition != null) {
-                                val hovered = d.hovered
-                                val centre = d.center ?: d.dragPosition
-                                val lifted = d.dragPosition
-                                val inHole = hypot(lifted.x - centre.x, lifted.y - centre.y) < with(density) { 52.dp.toPx() }
+                            val lifted = d?.dragPosition
+                            if (d != null && lifted != null) {
+                                val slot = if (d.armed) d.slotAt?.invoke(lifted) else null
                                 when {
-                                    hovered != null -> convert(d.files, hovered, settings.defaultPreset(hovered))
-                                    inHole -> donut = d.copy(dragPosition = null) // stays open: tap a format
+                                    slot != null -> convert(d.files, slot, settings.defaultPreset(slot))
+                                    !d.armed || d.inHole?.invoke(lifted) != false -> donut = d.copy(dragPosition = null) // stays open: tap a format
                                     else -> donut = null // lifted outside the ring = cancel
                                 }
                             }
@@ -255,7 +280,7 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
             val label = { f: Format -> Targets.action(formats, f) }
             val actions = buildList<Pair<String, () -> Unit>> {
                 if (formats.all { it == Format.PDF }) add("Edit pages" to { donut = null; pdfPages = d.files })
-                if (formats == listOf(Format.PDF)) add("Sign & mark up" to { donut = null; editorFile = d.files[0] })
+                if (formats == listOf(Format.PDF)) add("Sign & mark up" to { donut = null; editorFiles = d.files })
             }
             if (useList) {
                 TargetListDialog(
@@ -273,12 +298,13 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
                     enabled = enabled,
                     center = d.center,
                     dragPosition = d.dragPosition,
-                    onHover = { h -> donut = donut?.copy(hovered = h) },
+                    onPlaced = { slotAt, inHole -> donut = donut?.copy(slotAt = slotAt, inHole = inHole) },
                     onConvert = { convert(d.files, it, settings.defaultPreset(it)) },
                     onOptions = { options = OptionsState(d.files, it); donut = null },
                     onDismiss = { donut = null },
                     label = label,
                     actions = actions,
+                    armed = d.armed,
                 )
             }
         }

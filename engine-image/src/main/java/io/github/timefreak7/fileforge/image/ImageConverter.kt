@@ -64,7 +64,14 @@ object ImageConverter {
     /** Encodes pixels FileForge already decoded; never parses untrusted bytes. */
     fun encode(bitmap: Bitmap, target: Format, quality: Int, output: ParcelFileDescriptor) {
         when (target) {
-            Format.JPG -> compress(withWhiteBackground(bitmap), Bitmap.CompressFormat.JPEG, quality, output)
+            Format.JPG -> {
+                val flat = withWhiteBackground(bitmap)
+                try {
+                    compress(flat, Bitmap.CompressFormat.JPEG, quality, output)
+                } finally {
+                    if (flat !== bitmap) flat.recycle()
+                }
+            }
             Format.PNG -> compress(bitmap, Bitmap.CompressFormat.PNG, 100, output)
             Format.WEBP -> compress(bitmap, Bitmap.CompressFormat.WEBP_LOSSY, quality, output)
             Format.HEIC -> encodeHeic(bitmap, quality, output)

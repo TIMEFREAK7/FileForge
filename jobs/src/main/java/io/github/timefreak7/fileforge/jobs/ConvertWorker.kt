@@ -252,7 +252,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             current = edited
         }
         val out = if (spec.hasRedactions) {
-            File(workDir, "$index-redacted.pdf").also { pdf.redact(current, specFile, it, password(index), job.removePassword) }
+            File(workDir, "$index-redacted.pdf").also { pdf.redact(current, specFile, it, pdf.pageCount(current, password(index)), password(index), job.removePassword) }
         } else {
             current
         }

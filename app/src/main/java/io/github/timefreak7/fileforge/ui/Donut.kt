@@ -32,11 +32,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import io.github.timefreak7.fileforge.core.DonutRing
 import io.github.timefreak7.fileforge.core.Format
 import kotlin.math.PI
-import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
@@ -52,7 +51,7 @@ private const val HOLD_FOR_OPTIONS_MS = 600L
  * does not fit the selection stays in place, greyed out, so muscle memory survives.
  *
  * Drag mode ([dragPosition] non-null, finger still down from a long-press): hovering ticks, holding opens
- * options, and the caller commits on lift via [hoveredSlot]. Tap mode: tap = convert, long-press = options.
+ * options, and the caller commits on lift via [onPlaced]'s functions. Tap mode: tap = convert, long-press = options.
  */
 @Composable
 fun DonutOverlay(
@@ -60,7 +59,8 @@ fun DonutOverlay(
     enabled: Set<Format>,
     center: Offset?,
     dragPosition: Offset?,
-    onHover: (Format?) -> Unit,
+    /** Hands over which segment a point is on, and whether it is in the hole, so a lift is judged by where the finger is. */
+    onPlaced: (slotAt: (Offset) -> Format?, inHole: (Offset) -> Boolean) -> Unit,
     onConvert: (Format) -> Unit,
     onOptions: (Format) -> Unit,
     onDismiss: () -> Unit,
@@ -68,6 +68,8 @@ fun DonutOverlay(
     label: (Format) -> String = { it.label },
     /** Buttons beside the ring for what is not a conversion (PDFs: "Edit pages", "Sign & mark up"). */
     actions: List<Pair<String, () -> Unit>> = emptyList(),
+    /** Drag mode: false until the finger has moved, so a still finger near an edge picks nothing. */
+    armed: Boolean = true,
 ) {
     val density = LocalDensity.current
     val view = LocalView.current
@@ -80,25 +82,17 @@ fun DonutOverlay(
         val height = constraints.maxHeight.toFloat()
         // Opens under the finger, nudged inward so the whole ring stays on screen and clear of the bottom bar.
         val bottomBar = with(density) { BottomReserve.toPx() }
-        val c = (center ?: Offset(width / 2, height / 2)).let {
-            Offset(it.x.coerceIn(outer, width - outer), it.y.coerceAtMost(height - outer - bottomBar).coerceAtLeast(outer))
-        }
+        val press = center ?: Offset(width / 2, height / 2)
+        val ring = DonutRing.openedAt(press.x, press.y, width, height, bottomBar, inner, outer, slots.size)
+        val c = Offset(ring.cx, ring.cy)
         val sweep = 360f / slots.size
 
-        fun slotAt(p: Offset): Format? {
-            val dx = p.x - c.x
-            val dy = p.y - c.y
-            val r = hypot(dx, dy)
-            if (r < inner * 0.7f || r > outer * 1.35f) return null
-            // 0 degrees = straight up, clockwise; slot 0 is centred at the top.
-            val angle = ((atan2(dy, dx) * 180 / PI + 90 + sweep / 2 + 360) % 360).toFloat()
-            return slots.getOrNull((angle / sweep).toInt())?.takeIf { it in enabled }
-        }
+        fun slotAt(p: Offset): Format? = ring.slotAt(p.x, p.y)?.let(slots::getOrNull)?.takeIf { it in enabled }
 
-        val hovered = dragPosition?.let(::slotAt)
+        val hovered = dragPosition?.takeIf { armed }?.let(::slotAt)
         val currentHovered by rememberUpdatedState(hovered)
+        LaunchedEffect(c, slots, enabled) { onPlaced(::slotAt) { ring.inHole(it.x, it.y) } }
         LaunchedEffect(hovered) {
-            onHover(hovered)
             if (hovered != null) {
                 view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
                 delay(HOLD_FOR_OPTIONS_MS)
@@ -114,7 +108,7 @@ fun DonutOverlay(
                     detectTapGestures(
                         onTap = { p ->
                             val slot = slotAt(p)
-                            if (slot != null) onConvert(slot) else if (hypot(p.x - c.x, p.y - c.y) > inner) onDismiss()
+                            if (slot != null) onConvert(slot) else if (!ring.inHole(p.x, p.y)) onDismiss()
                         },
                         onLongPress = { p -> slotAt(p)?.let(onOptions) },
                     )
@@ -133,7 +127,7 @@ fun DonutOverlay(
                     isEnabled -> colors.surfaceContainerHigh
                     else -> colors.surfaceVariant.copy(alpha = 0.5f)
                 }
-                val ring = (outer - inner)
+                val thickness = outer - inner
                 val mid = (inner + outer) / 2 * grow
                 Canvas(Modifier.fillMaxSize()) {
                     val radius = mid
@@ -144,7 +138,7 @@ fun DonutOverlay(
                         useCenter = false,
                         topLeft = Offset(c.x - radius, c.y - radius),
                         size = Size(radius * 2, radius * 2),
-                        style = Stroke(width = ring * grow),
+                        style = Stroke(width = thickness * grow),
                     )
                 }
                 val labelAngle = (i * sweep - 90) * PI / 180
@@ -164,7 +158,7 @@ fun DonutOverlay(
                 )
             }
             Text(
-                text = if (dragPosition != null) "Lift to convert" else "Tap a format",
+                text = if (dragPosition == null) "Tap a format" else if (armed) "Lift to convert" else "Slide to pick",
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.onSurface,
                 modifier = Modifier.centeredAt(c),

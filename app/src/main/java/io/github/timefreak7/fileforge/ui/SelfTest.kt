@@ -69,7 +69,7 @@ class SelfTest(
             section("PDF ↔ images") { pdfAndImages(engine, pdf) }
             section("Damaged PDFs") { damagedPdfs(pdf) }
             section("300-page PDF") { bigPdf(pdf) }
-            section("PDF compression") { compression(pdf) }
+            section("PDF compression") { compression(pdf); maskedImages(pdf) }
             section("PDF fuzz pass") { fuzzPdf(pdf, fuzzPerFormat) }
             section("Protected PDFs") { passwords(pdf) }
             section("PDF editor") { editor(pdf) }
@@ -405,6 +405,16 @@ class SelfTest(
         tick()
     }
 
+    /** Images with a mask lose their transparency as JPEG, so compress must leave them alone. */
+    private suspend fun maskedImages(pdf: PdfEngineClient) = check("Compress leaves masked images alone") {
+        val source = File(dir, "mask.pdf").also { pdf.makeTestPdf("mask", "", it) }
+        val out = File(dir, "mask-small.pdf")
+        val replaced = pdf.compress(source, out, 70, 150, 2)
+        val shown = (0..1).map { i -> pdf.renderBitmap(out, i, 595).let { b -> b.getPixel(170, 342).also { b.recycle() } } }
+        (replaced == 0 && shown.all { close(it, Color.CYAN) }) to
+            "$replaced images replaced; transparent half shows ${shown.joinToString { "#%06x".format(it and 0xFFFFFF) }} (expect the page's #00ffff; explicit mask, colour key)"
+    }
+
     /** Spec gate: mutated PDFs through every PDF reader (PDFBox open, Android render, compress). */
     private suspend fun fuzzPdf(pdf: PdfEngineClient, count: Int) {
         val photos = listOf(pattern(640, 480), pattern(480, 640)).mapIndexed { i, b -> write(b, Format.JPG, "fz$i") }
@@ -598,12 +608,33 @@ class SelfTest(
             val source = File(dir, "secret.pdf").also { pdf.makeTestPdf("redaction", phrase, it) }
             val before = occurrences(source.readBytes(), phrase)
             val spec = File(dir, "redact.json").apply { writeText(EditSpec(listOf(EditSpec.Mark(0, EditSpec.Kind.REDACT, listOf(0f, 0f, 1f, 1f)))).toJson()) }
-            val out = File(dir, "redacted.pdf").also { pdf.redact(source, spec, it) }
+            val out = File(dir, "redacted.pdf").also { pdf.redact(source, spec, it, 2) }
             val bytes = out.readBytes()
             val after = occurrences(bytes, phrase)
             val kept = occurrences(bytes, "Keep this page") > 0
             (before >= 5 && after == 0 && kept && pdf.pageCount(out) == 2) to
                 "phrase in the test file $before times (page, info, XMP, bookmark, attachment, note) → $after after; unmarked page kept its text: $kept"
+        }
+        check("S13: redaction leaves no trace when pages share one resources list") {
+            val phrase = "FFShared" + Random.nextInt(100_000, 999_999)
+            val source = File(dir, "shared.pdf").also { pdf.makeTestPdf("redaction-shared", phrase, it) }
+            val before = occurrences(source.readBytes(), phrase)
+            val spec = File(dir, "redact.json").apply { writeText(EditSpec(listOf(EditSpec.Mark(0, EditSpec.Kind.REDACT, listOf(0f, 0f, 1f, 1f)))).toJson()) }
+            val out = File(dir, "shared-redacted.pdf").also { pdf.redact(source, spec, it, 3) }
+            val bytes = out.readBytes()
+            val after = occurrences(bytes, phrase)
+            val shown = dark(pdf.renderBitmap(out, 1, 1200), 60 / 595f, 120 / 842f, 200 / 595f, 150 / 842f) > 20
+            val kept = occurrences(bytes, "Keep this page") > 0
+            (before == 1 && after == 0 && shown && kept && pdf.pageCount(out) == 3) to
+                "hidden page's image in the test file $before time → $after after; page sharing it still shows: $shown; page sharing nothing kept its text: $kept"
+        }
+        check("Form values stay visible on a page that becomes an image") {
+            val form = File(dir, "form2.pdf").also { pdf.makeTestPdf("form", "", it) }
+            val filled = edited("filled2", form, EditSpec(fields = mapOf("name" to "Aditya")))
+            val spec = File(dir, "redact.json").apply { writeText(EditSpec(listOf(EditSpec.Mark(0, EditSpec.Kind.REDACT, listOf(0f, 0.9f, 1f, 1f)))).toJson()) }
+            val out = File(dir, "form-redacted.pdf").also { pdf.redact(filled, spec, it, 2) }
+            val n = dark(page(out, 1200), 60 / 595f, (842 - 730) / 842f, 360 / 595f, (842 - 700) / 842f)
+            (n > 20) to "$n dark pixels in the filled field"
         }
     }
 
@@ -770,7 +801,7 @@ class SelfTest(
         const val PHOTOS = 100
         const val SPEED_RUNS = 3
         /** Checks in the PDF sections, not counting the PDF fuzz pass. */
-        const val PDF_TICKS = 4 + 3 + 4 + 2 + 2 + 7 + 7
+        const val PDF_TICKS = 4 + 3 + 4 + 2 + 3 + 7 + 9
     }
 
     private fun describe(o: Outcome) = when (o) {

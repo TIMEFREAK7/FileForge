@@ -6,7 +6,6 @@ import android.net.Uri
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -198,7 +197,7 @@ fun PdfEditorScreen(start: IncomingFile, onQueued: (String) -> Unit, onClose: ()
         }
     }
 
-    BackHandler(onBack = onClose)
+    val close = confirmClose(unsaved = marks.isNotEmpty() || values.isNotEmpty(), onClose)
     asking?.let { ask ->
         PasswordDialog(
             files = listOf(ask.request),
@@ -213,7 +212,7 @@ fun PdfEditorScreen(start: IncomingFile, onQueued: (String) -> Unit, onClose: ()
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             val pager = rememberPagerState { loaded?.pages ?: 0 }
             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onClose) { Text("Close") }
+                TextButton(onClick = close) { Text("Close") }
                 Text(
                     if (loaded == null) "Opening…" else "Page ${pager.currentPage + 1} of ${loaded.pages}",
                     style = MaterialTheme.typography.titleMedium,

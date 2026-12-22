@@ -1,0 +1,66 @@
+name: Device checks
+
+# The checks that need a running app, on an Android 16 emulator: scripts/ui_check.py and the in-app Quick self-tests.
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # avdmanager and the emulator otherwise look in different folders.
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    strategy:
+      fail-fast: false
+      matrix:
+        checks: [b2, b3, b5, b7, self-test]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the debug app (without engine-media, which needs the NDK)
+        run: ./gradlew :app:assembleDebug --configure-on-demand --console=plain
+
+      - name: Start an Android 16 emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          image="system-images;android-36;google_apis;x86_64"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$tools/sdkmanager" "platform-tools" "emulator" "$image" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd -n check -k "$image" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd check -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          for i in $(seq 150); do
+            [ "$(timeout 5 adb shell getprop sys.boot_completed 2> /dev/null)" = 1 ] && break
+            kill -0 $! || break
+            sleep 2
+          done
+          [ "$(timeout 5 adb shell getprop sys.boot_completed)" = 1 ]
+          adb shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0'
+
+      - name: Install and check
+        run: |
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/ui_check.py ${{ matrix.checks }}
+
+      - name: Show what was on screen
+        if: failure()
+        timeout-minutes: 2
+        run: |
+          tail -40 emulator.log
+          adb get-state
+          adb shell uiautomator dump /sdcard/last.xml > /dev/null && adb shell cat /sdcard/last.xml | grep -oE '(text|content-desc)="[^"]+"' | head -60
+          adb logcat -d -b crash | tail -60
