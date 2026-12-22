@@ -58,11 +58,12 @@ object PdfOps {
         } catch (e: Exception) {
             throw ConversionException("This file is damaged or is not a PDF FileForge can read.")
         }
-        if (doc.numberOfPages > Limits.MAX_PDF_PAGES) {
+        val pages = doc.numberOfPages
+        if (pages > Limits.MAX_PDF_PAGES) {
             doc.close()
-            throw ConversionException("This PDF has ${doc.numberOfPages} pages; the limit is ${Limits.MAX_PDF_PAGES}.")
+            throw ConversionException("This PDF has $pages pages; the limit is ${Limits.MAX_PDF_PAGES}.")
         }
-        if (doc.numberOfPages == 0) {
+        if (pages == 0) {
             doc.close()
             throw ConversionException("This PDF has no pages.")
         }

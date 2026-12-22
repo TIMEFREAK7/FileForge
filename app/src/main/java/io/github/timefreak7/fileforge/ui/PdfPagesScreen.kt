@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.timefreak7.fileforge.core.Format
+import io.github.timefreak7.fileforge.core.Limits
 import io.github.timefreak7.fileforge.image.ParserFailure
 import io.github.timefreak7.fileforge.jobs.AppSettings
 import io.github.timefreak7.fileforge.jobs.IncomingFile
@@ -111,6 +112,10 @@ fun PdfPagesScreen(start: List<IncomingFile>, onQueued: (String) -> Unit, onClos
             loading = true
             val errors = mutableListOf<String>()
             for (f in files) {
+                if (pdfs.size == Limits.MAX_FILES_PER_JOB) {
+                    errors += "Only ${Limits.MAX_FILES_PER_JOB} PDFs fit in one job; the rest were left out."
+                    break
+                }
                 try {
                     val loaded = loadPdf(context, engine, f, dir, ::askPassword) ?: continue
                     if (loaded.removePassword) removePassword = true

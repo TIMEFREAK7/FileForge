@@ -73,16 +73,16 @@ class JobStore(context: Context) {
     fun inputDir(id: String) = File(dir(id), "in")
     fun inputFile(id: String, index: Int) = File(inputDir(id), index.toString())
 
-    @Synchronized
-    fun save(job: JobRecord) {
+    fun save(job: JobRecord): Unit = synchronized(LOCK) {
         val dir = dir(job.id).apply { mkdirs() }
         val tmp = File(dir, "job.json.tmp")
         tmp.writeText(toJson(job).toString())
         tmp.renameTo(File(dir, "job.json"))
     }
 
-    @Synchronized
-    fun load(id: String): JobRecord? = runCatching { fromJson(JSONObject(File(dir(id), "job.json").readText())) }.getOrNull()
+    fun load(id: String): JobRecord? = synchronized(LOCK) {
+        runCatching { fromJson(JSONObject(File(dir(id), "job.json").readText())) }.getOrNull()
+    }
 
     /** Newest first. */
     fun all(): List<JobRecord> = root.listFiles().orEmpty().mapNotNull { load(it.name) }.sortedByDescending { it.createdAt }
@@ -176,6 +176,8 @@ class JobStore(context: Context) {
     }
 
     private companion object {
+        /** One for the app: every caller makes its own JobStore. */
+        val LOCK = Any()
         const val DAY = 24L * 60 * 60 * 1000
     }
 }

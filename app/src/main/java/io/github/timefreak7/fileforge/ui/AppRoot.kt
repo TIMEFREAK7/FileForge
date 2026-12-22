@@ -131,6 +131,9 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
         if (files.isEmpty()) return
         snackbar.currentSnackbarData?.dismiss()
         donut = DonutState(files.take(Limits.MAX_FILES_PER_JOB), center = null, dragPosition = null)
+        if (files.size > Limits.MAX_FILES_PER_JOB) {
+            scope.launch { snackbar.showSnackbar("Only the first ${Limits.MAX_FILES_PER_JOB} of ${files.size} files will be used.") }
+        }
     }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -224,7 +227,7 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
         ) { padding ->
             when (tab) {
                 Tab.Home -> HomeScreen(
-                    recents = recentOutputs(jobs),
+                    recents = remember(jobs) { recentOutputs(jobs) },
                     contentPadding = padding,
                     onPickFiles = { filePicker.launch(arrayOf("image/*", "application/pdf")) },
                     onEditPdf = { pdfPicker.launch(arrayOf("application/pdf")) },
