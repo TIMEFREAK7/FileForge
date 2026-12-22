@@ -7,7 +7,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import com.tom_roush.pdfbox.cos.COSArray
 import com.tom_roush.pdfbox.cos.COSDictionary
+import com.tom_roush.pdfbox.cos.COSInteger
 import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.cos.COSStream
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
@@ -23,6 +25,8 @@ import com.tom_roush.pdfbox.pdmodel.common.filespecification.PDComplexFileSpecif
 import com.tom_roush.pdfbox.pdmodel.common.filespecification.PDEmbeddedFile
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.blend.BlendMode
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
@@ -258,7 +262,8 @@ object PdfEdit {
      * Redaction (S13): every page with a hidden area is rasterised with the areas painted black, so the text
      * under them is gone, not just covered. The result is a new document holding only page content: no
      * document info, XMP, bookmarks, attachments, structure tree, comments, links or form fields, and no
-     * earlier revisions. Unmarked pages keep their text.
+     * earlier revisions. Unmarked pages keep their text, unless they share content with a hidden page:
+     * then they become images too, so that content is not written out with them.
      */
     fun redact(input: ParcelFileDescriptor, password: String, specFd: ParcelFileDescriptor, output: ParcelFileDescriptor, removePassword: Boolean): Int {
         val boxes = readSpec(specFd).marks.filter { it.kind == EditSpec.Kind.REDACT && it.points.size >= 4 }.groupBy { it.page }
@@ -268,10 +273,11 @@ object PdfEdit {
             PdfOps.renderer(forRenderer, password).use { renderer ->
                 // Visible form values on kept pages become page content before widgets are dropped.
                 runCatching { src.documentCatalog.acroForm?.flatten() }
+                val hidden = SharedContent.of(boxes.keys.filter { it in 0 until src.numberOfPages }.map { contentOnly(src.getPage(it)).cosObject })
                 PDDocument(MemoryUsageSetting.setupMainMemoryOnly()).use { out ->
                     for (i in 0 until src.numberOfPages) {
-                        val rects = boxes[i]
-                        out.addPage(if (rects == null) contentOnly(src.getPage(i)) else rasterised(out, renderer, i, rects))
+                        val copy = if (i in boxes) null else contentOnly(src.getPage(i)).takeUnless { SharedContent.isIn(it.cosObject, hidden) }
+                        out.addPage(copy ?: rasterised(out, renderer, i, boxes[i].orEmpty()))
                     }
                     if (src.isEncrypted && !removePassword) PdfOps.protect(out, password, src.currentAccessPermission.copy())
                     PdfOps.save(out, output)
@@ -322,7 +328,7 @@ object PdfEdit {
         }
     }
 
-    /** Debug self-test files only (refused in release builds by the service): "redaction", "form", "xfa". */
+    /** Debug self-test files only (refused in release builds by the service): "redaction", "redaction-shared", "mask", "form", "xfa". */
     fun makeTestPdf(kind: String, phrase: String, output: ParcelFileDescriptor) {
         PDDocument().use { doc ->
             val first = PDPage(PDRectangle.A4)
@@ -355,6 +361,43 @@ object PdfEdit {
                     val tree = PDEmbeddedFilesNameTreeNode().apply { names = mapOf("note.txt" to spec) }
                     doc.documentCatalog.names = PDDocumentNameDictionary(doc.documentCatalog).apply { embeddedFiles = tree }
                     second.annotations = listOf(PDAnnotationText().apply { contents = phrase; rectangle = PDRectangle(60f, 600f, 20f, 20f) })
+                }
+                // Like many scans: every page points at one resources dictionary listing every page's image.
+                "redaction-shared" -> {
+                    val shared = PDResources()
+                    first.resources = shared
+                    second.resources = shared
+                    // Raw 8-bit grey samples, so the phrase sits in the file as the image's own bytes.
+                    val secret = PDImageXObject(doc, phrase.toByteArray().inputStream(), null, phrase.length, 1, 8, PDDeviceGray.INSTANCE)
+                    PDPageContentStream(doc, first).use { it.drawImage(secret, 60f, 500f, 300f, 100f) }
+                    text(second, "Shared page", 700f)
+                    val own = PDPage(PDRectangle.A4)
+                    doc.addPage(own)
+                    text(own, "Keep this page", 700f)
+                }
+                // Two noise images whose left half is transparent: an explicit mask on page 1, a colour key on page 2.
+                "mask" -> {
+                    val side = 300
+                    val random = java.util.Random(1)
+                    val rgb = ByteArray(side * side * 3) { if (it / 3 % side < side / 2) 255.toByte() else random.nextInt(200).toByte() }
+                    fun noise() = PDImageXObject(doc, rgb.inputStream(), null, side, side, 8, PDDeviceRGB.INSTANCE)
+                    val rowBytes = (side + 7) / 8
+                    val bits = ByteArray(rowBytes * side) { if (it % rowBytes < side / 2 / 8) 0xFF.toByte() else 0 }
+                    val stencil = PDImageXObject(doc, bits.inputStream(), null, side, side, 1, PDDeviceGray.INSTANCE).apply {
+                        cosObject.removeItem(COSName.COLORSPACE)
+                        isStencil = true
+                    }
+                    val explicit = noise().apply { cosObject.setItem(COSName.MASK, stencil.cosObject) }
+                    val key = COSArray().apply { repeat(3) { add(COSInteger.get(250)); add(COSInteger.get(255)) } }
+                    val keyed = noise().apply { cosObject.setItem(COSName.MASK, key) }
+                    for ((page, image) in listOf(first to explicit, second to keyed)) {
+                        PDPageContentStream(doc, page).use {
+                            it.setNonStrokingColor(0f, 1f, 1f)
+                            it.addRect(0f, 0f, 595f, 842f)
+                            it.fill()
+                            it.drawImage(image, 100f, 300f, 400f, 400f)
+                        }
+                    }
                 }
                 "form", "xfa" -> {
                     val acro = PDAcroForm(doc)
