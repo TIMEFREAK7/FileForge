@@ -2,12 +2,12 @@
 
 Written 12 Nov 2026 after a full read-through audit. This file is everything needed to start work without the audit conversation.
 
-**Updated 22 Dec 2026:** M0 and M1 are done on branches (`m0-readme`, then `m1-correctness` on top of it), not merged. Next: the owner's phone checks, then M2.
+**Updated 22 Dec 2026:** M0 and M1 are done and merged into `main`. Not yet tried on a phone: next are the owner's phone checks, then M2.
 
 ## 1. Where things are
 
 - **Repository:** `TIMEFREAK7/FileForge` (public, MIT).
-- **All code is on `main`** (merged 12 Nov 2026; last code change 31 Oct 2026, CI green), except M0 and M1, which are on their branches. There is no release.
+- **All code is on `main`** (merged 12 Nov 2026; last code change 31 Oct 2026, CI green; M0 and M1 merged 22 Dec 2026). There is no release.
 - **Read these first:** `docs/spec.md` (the contract), then `docs/phase0.md` to `docs/phase3.md` (what is built, what was measured, known gaps).
 
 FileForge is a Kotlin, Jetpack Compose Android app (minSdk 36) that converts and edits images and PDFs fully offline, for family use. It has no network permission by design.
@@ -64,7 +64,7 @@ Everything in sections 5 to 8: the bug fixes, the unfinished gates, the missing 
 
 ## 5. Bugs to fix first
 
-**All seven are fixed on `m1-correctness` (22 Dec 2026).** Each one was reproduced first, by a test that failed before its fix:
+**All seven are fixed (22 Dec 2026).** Each one was reproduced first, by a test that failed before its fix:
 
 | # | Test |
 | --- | --- |
@@ -154,8 +154,8 @@ Each milestone ends with CI green. Do them in order unless the owner's answers c
 
 | # | Milestone | Done when |
 | --- | --- | --- |
-| M0 (done, on a branch) | Land the project | `main` has a README: what the app is, how to build, how to install, where the spec is. `docs/phase0.md` fixed. |
-| M1 (done, on a branch; phone check open) | Correctness | B1 to B7 fixed, each with a test that failed before the fix. The smaller defects in section 5 fixed where cheap. Owner re-runs Quick self-tests on the phone. |
+| M0 (done) | Land the project | `main` has a README: what the app is, how to build, how to install, where the spec is. `docs/phase0.md` fixed. |
+| M1 (done; phone check open) | Correctness | B1 to B7 fixed, each with a test that failed before the fix. The smaller defects in section 5 fixed where cheap. Owner re-runs Quick self-tests on the phone. |
 | M2 | Close the open gates | Owner runs the Phase 2 and Phase 3 phone checklists; results recorded in the phase docs; anything they find is fixed. Unit tests added for `JobStore`, `opFor`, `move`, `splitBefore`. CI gets a weekly schedule and SHA-pinned actions. |
 | M3 | UI consistency | Section 7 done. Owner checks light and dark mode, large font, and TalkBack on the phone. |
 | M4 | Missing v1 pieces, not media | Completion notification with a tap action, licences list, page-range option, dead-donut message, Folders screen (Q8 may change this). |
