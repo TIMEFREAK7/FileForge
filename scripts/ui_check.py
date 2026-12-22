@@ -227,20 +227,22 @@ def b3(uri):
         # Held well past the 600 ms that opens a segment's options, with the finger still.
         sh(f"input motionevent DOWN {x} {y}; sleep 1.8; input motionevent UP {x} {y}")
         check(f"B3 long-press at the {side} edge, finger still, only opens the donut", wait("Tap a format", 5) is not None)
+        if side == "left":
+            segment = find("JPG pages", exact=True)
         sh("input keyevent BACK")
         sh(f"am force-stop {APP}; am start -n {ACTIVITY}")
         wait("Long-press to convert again", 15)
-    # A finger that moves still picks: press at the left edge, slide onto a segment (where the screen says it is), lift.
-    x = x0 + 8
-    sh(f"input motionevent DOWN {x} {y}; sleep 1")
-    segment = wait("JPG pages", 5, exact=True)
+    # A finger that moves still picks: press at the left edge, slide onto a segment, lift. The segment's place comes from
+    # the press above, because dumping the screen while a finger is down can cancel the touch.
     if segment is None:
-        raise SystemExit("Set-up step failed: the donut did not open.")
+        raise SystemExit("Set-up step failed: the donut did not open at the left edge.")
+    x = x0 + 8
     sx, sy = centre(segment)
-    sh(f"input motionevent MOVE {(x + sx) // 2} {(y + sy) // 2}; input motionevent MOVE {sx} {sy}; sleep 0.2; "
-       f"input motionevent UP {sx} {sy}")
-    check("B3 a finger that moved onto a segment converts on lift", wait(".jpg. Long-press", 20) is not None,
-          f"pressed {x},{y}, lifted {sx},{sy}")
+    steps = "; ".join(f"input motionevent MOVE {x + (sx - x) * i // 4} {y + (sy - y) * i // 4}" for i in range(1, 5))
+    sh(f"input motionevent DOWN {x} {y}; sleep 1; {steps}; sleep 0.2; input motionevent UP {sx} {sy}")
+    ok = wait(".jpg. Long-press", 20) is not None
+    shown = "" if ok else f"; on screen: {[n.get('text') for n in nodes() if n.get('text')]}"
+    check("B3 a finger that moved onto a segment converts on lift", ok, f"pressed {x},{y}, lifted {sx},{sy}{shown}")
 
 
 def b7(_uri):
