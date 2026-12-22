@@ -18,17 +18,19 @@ Your originals are never changed. Results go to one folder you choose on first r
 
 ## Build
 
-You need Java 21, the Android SDK (platform 36) and Python 3. The MP3 module, `engine-media`, also needs NDK `28.2.13676358` and CMake `3.31.6`; the app itself does not use it yet.
+You need Java 21, the Android SDK (platform 36) and Python 3.
 
 ```
-./gradlew :app:assembleDebug
+./gradlew :app:assembleDebug --configure-on-demand
 ```
+
+`--configure-on-demand` leaves out the MP3 module, `engine-media`, which the app does not use yet. Without it, Gradle downloads the NDK (`28.2.13676358`) into your Android SDK if it is missing. To build that module you also need CMake `3.31.6`.
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. On Windows, use `gradlew.bat`.
 
 The unit tests, lint and security checks that CI runs are listed in [.github/workflows/ci.yml](.github/workflows/ci.yml). Every dependency is pinned and checked by hash, so changing one also means refreshing the lockfiles and `gradle/verification-metadata.xml`.
 
-A debug build also has on-phone checks: Settings → Run self-tests.
+A debug build also has on-phone checks: Settings → Run self-tests. CI runs the Quick ones, and `scripts/ui_check.py`, on an Android 16 emulator.
 
 ## Install
 
