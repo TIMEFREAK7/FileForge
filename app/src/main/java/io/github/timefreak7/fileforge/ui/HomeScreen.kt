@@ -132,11 +132,23 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .onGloballyPositioned { origin = it.positionInRoot() }
                     .pointerInput(item.uri) {
+                        // A row touched earlier also reports a cancel when the list later throws it away.
+                        // Only the row whose long-press opened the donut may close it.
+                        var dragging = false
                         detectDragGesturesAfterLongPress(
-                            onDragStart = { p -> drag.onStart(IncomingFile(item.uri, item.name, item.format), origin + p) },
+                            onDragStart = { p ->
+                                dragging = true
+                                drag.onStart(IncomingFile(item.uri, item.name, item.format), origin + p)
+                            },
                             onDrag = { change, _ -> drag.onMove(origin + change.position) },
-                            onDragEnd = drag.onEnd,
-                            onDragCancel = drag.onCancel,
+                            onDragEnd = {
+                                dragging = false
+                                drag.onEnd()
+                            },
+                            onDragCancel = {
+                                if (dragging) drag.onCancel()
+                                dragging = false
+                            },
                         )
                     }
                     .semantics { contentDescription = "${item.name}. Long-press to convert again." },
