@@ -7,7 +7,7 @@ them back). Install the app first; a fresh install is fine, the first-run folder
 
   python scripts/ui_check.py             all the UI checks
   python scripts/ui_check.py b3 b7       only these
-  python scripts/ui_check.py home        also saves screenshots of Home in screenshots/
+  python scripts/ui_check.py home-upright home-sideways   these also save screenshots of Home in screenshots/
   python scripts/ui_check.py self-test   the app's own Quick self-tests, read off the screen
 """
 import re
@@ -155,7 +155,11 @@ def set_up():
                     f"pm grant {APP} android.permission.POST_NOTIFICATIONS", f"am force-stop {APP}"):
         sh(command)
     sh(f"am start -n {ACTIVITY}")
-    if wait("Choose folder", 8, exact=True) is not None:
+    # A slow emulator can take a while to show either screen.
+    end = time.time() + 40
+    while time.time() < end and find("Choose folder", exact=True) is None and find("Pick files") is None:
+        pass
+    if find("Choose folder", exact=True) is not None:
         tap("Choose folder", exact=True)
         tap("Use this folder")
         tap("Allow", exact=True)
@@ -264,39 +268,26 @@ def bounds(node):
     return tuple(map(int, re.findall(r"\d+", node.get("bounds"))))
 
 
-def pick_button():
-    """Bounds of the whole Pick files button (the smallest clickable thing around its label), or None."""
-    label = find("Pick files", exact=True)
-    if label is None:
-        return None
-    x, y = centre(label)
-    around = [b for b in (bounds(n) for n in nodes() if n.get("clickable") == "true") if b[0] <= x <= b[2] and b[1] <= y <= b[3]]
-    return min(around, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), default=None)
+def home_state():
+    """Pick files' bounds (None when it is not on screen) and the Recents rows as (description, bounds), top to bottom."""
+    shown = nodes()
+    button = None
+    label = next((n for n in shown if n.get("text") == "Pick files"), None)
+    if label is not None:
+        x, y = centre(label)
+        # The whole button is the smallest clickable thing around its label.
+        around = [b for b in (bounds(n) for n in shown if n.get("clickable") == "true") if b[0] <= x <= b[2] and b[1] <= y <= b[3]]
+        button = min(around, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), default=None)
+    rows = [(n.get("content-desc"), bounds(n)) for n in shown if "Long-press to convert again" in (n.get("content-desc") or "")]
+    return button, sorted(rows, key=lambda r: r[1][1])
 
 
-def recent_rows():
-    """(description, bounds) of the Recents rows on screen, top to bottom."""
-    rows = [(n.get("content-desc"), bounds(n)) for n in nodes() if "Long-press to convert again" in (n.get("content-desc") or "")]
-    return sorted(rows, key=lambda r: r[1][1])
-
-
-def scroll_home(to_end):
-    """Scrolls Home as far as it goes; returns every row seen on the way."""
-    _, _, width, height = bounds(nodes()[0])
-    button = pick_button()
-    low = button[1] - 20 if button and button[1] > height // 2 else round(height * 0.65)
-    high = round(height * 0.15)
+def scroll_home(width, height, to_end):
+    """Flings Home to its end or top: far more swipes than the test list needs, sent together to save time."""
+    low, high = round(height * 0.5), round(height * 0.15)
     a, b = (low, high) if to_end else (high, low)
-    seen, last = set(), None
-    for _ in range(30):
-        shown = [(n.get("text"), n.get("content-desc"), n.get("bounds")) for n in nodes()]
-        seen |= {desc for desc, _ in recent_rows()}
-        if shown == last:
-            break
-        last = shown
-        sh(f"input swipe {width // 2} {a} {width // 2} {b} 300")
-        time.sleep(1)
-    return seen
+    sh(f"for i in 1 2 3 4 5 6 7 8 9 10 11 12; do input swipe {width // 2} {a} {width // 2} {b} 150; done")
+    time.sleep(1.5)
 
 
 def screenshot(name):
@@ -305,49 +296,57 @@ def screenshot(name):
     (SHOTS / f"{name}.png").write_bytes(png)
 
 
-def home(_uri):
-    pages = 12
-    open_with(shared_uri("ffhome.pdf", pages))
+def home(modes):
+    open_with(shared_uri("ffhome.pdf", 12))
     tap("JPG pages", exact=True)
-    if wait(".jpg. Long-press", 30) is None:
-        raise SystemExit("Set-up step failed: nothing in Recents.")
-    time.sleep(10)  # the other pages
+    tap("Jobs", exact=True)
+    if wait("12 saved", 40) is None:
+        raise SystemExit("Set-up step failed: the 12 pages were not saved.")
     # A fresh start clears the "View" message, which would sit over the list.
     sh(f"am force-stop {APP}; am start -n {ACTIVITY}")
     wait("Pick files")
-    upright, sideways = "settings put system user_rotation 0", "settings put system user_rotation 1"
-    normal, large = "settings put system font_scale 1.0", "settings put system font_scale 2.0"
-    for name, commands in (
-        ("upright", (upright, normal)),
-        ("upright, largest text", (upright, large)),
-        ("sideways", (sideways, normal)),
-        ("sideways, largest text", (sideways, large)),
-        ("dark", (upright, normal, "cmd uimode night yes")),
-    ):
+    for name, commands in modes:
         for command in commands:
             sh(command)
         time.sleep(3)
+        width, height = bounds(nodes()[0])[2:]
         file = name.replace(", ", "-").replace(" ", "-")
-        scroll_home(to_end=False)
-        before = pick_button()
+        scroll_home(width, height, to_end=False)
+        before, top_rows = home_state()
         screenshot(f"{file}-top")
-        seen = scroll_home(to_end=True)
-        after = pick_button()
+        scroll_home(width, height, to_end=True)
+        after, rows = home_state()
         screenshot(f"{file}-end")
-        check(f"Home {name}: Pick files stays put while Recents scrolls", before is not None and before == after, f"{before} then {after}")
-        rows = recent_rows()
-        clear = bool(rows and after) and rows[-1][1][3] <= after[1]
-        check(f"Home {name}: the last of {len(seen)} files ends above the button", clear and len(seen) >= pages, str(rows[-1:]))
+        check(f"Home {name}: Pick files stays put while Recents scrolls",
+              before is not None and before == after and top_rows != rows, f"{before} then {after}")
+        # The last page is the last file, so this also proves the list was scrolled to its end.
+        clear = bool(rows and after) and "_p012." in rows[-1][0] and rows[-1][1][3] <= after[1]
+        check(f"Home {name}: the last file ends above the button", clear, str(rows[-1:]))
         if rows:
             x0, y0, x1, y1 = rows[-1][1]
             x, y = x0 + (x1 - x0) // 4, (y0 + y1) // 2
-            sh(f"input motionevent DOWN {x} {y}; sleep 1.8; input motionevent UP {x} {y}")
-            check(f"Home {name}: long-press on the last file opens the donut", wait("Tap a format", 5) is not None)
-            sh("input keyevent BACK")
-            time.sleep(1)
+            sh(f"input motionevent DOWN {x} {y}; sleep 1.2; input motionevent UP {x} {y}")
+            opened = wait("Tap a format", 5) is not None
+            check(f"Home {name}: long-press on the last file opens the donut", opened)
+            if opened:
+                sh("input keyevent BACK")
+                time.sleep(1)
     tap("Jobs", exact=True)
     time.sleep(1)
-    check("Home: Pick files is not on the Jobs tab", pick_button() is None)
+    check("Home: Pick files is not on the Jobs tab", find("Pick files") is None)
+
+
+UPRIGHT, SIDEWAYS = "settings put system user_rotation 0", "settings put system user_rotation 1"
+NORMAL, LARGEST = "settings put system font_scale 1.0", "settings put system font_scale 2.0"
+
+
+def home_upright(_uri):
+    home((("upright", (UPRIGHT, NORMAL)), ("upright, largest text", (UPRIGHT, LARGEST)),
+          ("dark", (NORMAL, "cmd uimode night yes"))))
+
+
+def home_sideways(_uri):
+    home((("sideways", (SIDEWAYS, NORMAL)), ("sideways, largest text", (SIDEWAYS, LARGEST))))
 
 
 def self_test():
@@ -392,7 +391,7 @@ def main():
             self_test()
             return 1 if failures else 0
         uri = shared_uri("ffcheck.pdf")
-        for name, run in (("b2", b2), ("b5", b5), ("b3", b3), ("b7", b7), ("home", home)):
+        for name, run in (("b2", b2), ("b5", b5), ("b3", b3), ("b7", b7), ("home-upright", home_upright), ("home-sideways", home_sideways)):
             if not sys.argv[1:] or name in sys.argv[1:]:
                 run(uri)
     finally:
