@@ -4,6 +4,8 @@ Written 12 Nov 2026 after a full read-through audit. This file is everything nee
 
 **Updated 22 Dec 2026:** M0 and M1 are done and merged into `main`. Not yet tried on a phone: next are the owner's phone checks, then M2.
 
+**Updated 29 Dec 2026:** version 0.1.1 on branch `home-pick-files`, waiting for the owner's phone check before it is merged. On Home, Pick files is fixed above the bottom bar (`PickFilesBar`, in the Scaffold's bottom bar), so the list's bottom padding always covers its height. `scripts/ui_check.py home-upright` and `home-sideways` check it on the emulator and keep screenshots with the run.
+
 ## 1. Where things are
 
 - **Repository:** `TIMEFREAK7/FileForge` (public, MIT).
