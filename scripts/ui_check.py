@@ -9,6 +9,7 @@ them back). Install the app first; a fresh install is fine, the first-run folder
   python scripts/ui_check.py b3 b7       only these
   python scripts/ui_check.py home-upright home-sideways   these also save screenshots of Home in screenshots/
   python scripts/ui_check.py self-test   the app's own Quick self-tests, read off the screen
+  python scripts/ui_check.py self-test-full   the same with 1,000 damaged files per format
 """
 import re
 import subprocess
@@ -351,16 +352,16 @@ def home_sideways(_uri):
     home((("sideways", (SIDEWAYS, NORMAL)), ("sideways, largest text", (SIDEWAYS, LARGEST))))
 
 
-def self_test():
-    """Runs Quick and prints every result line."""
+def self_test(size, seconds):
+    """Runs the Quick or Full self-tests and prints every result line."""
     tap("Settings", exact=True)
     for _ in range(12):
         if find("Run self-tests") is not None:
             break
         sh("input swipe 500 1600 500 500 200")
     tap("Run self-tests")
-    tap("Quick", exact=True)
-    summary = wait_any(("checks passed", "checks failed"), 1200)
+    tap(size, exact=True)
+    summary = wait_any(("checks passed", "checks failed"), seconds)
     print(summary.get("text") if summary is not None else "The self-tests did not finish.", flush=True)
     lines, still = [], 0
     while still < 2:
@@ -389,8 +390,8 @@ def main():
         raise SystemExit("No emulator is running. This script changes device settings, so it does not run on a phone.")
     try:
         set_up()
-        if sys.argv[1:] == ["self-test"]:
-            self_test()
+        if sys.argv[1:] in (["self-test"], ["self-test-full"]):
+            self_test(*(("Full", 2100) if sys.argv[1] == "self-test-full" else ("Quick", 1200)))
             return 1 if failures else 0
         uri = shared_uri("ffcheck.pdf")
         for name, run in (("b2", b2), ("b5", b5), ("b3", b3), ("b7", b7), ("home-upright", home_upright), ("home-sideways", home_sideways)):

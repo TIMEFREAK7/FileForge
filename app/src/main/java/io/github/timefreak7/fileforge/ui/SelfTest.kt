@@ -56,7 +56,7 @@ class SelfTest(
 
     suspend fun run(fuzzPerFormat: Int) {
         val n = formats.size
-        total = n * (n + 2) + 2 + 6 + 5 + SPEED_RUNS * 4 + PHOTOS + fuzzPerFormat * n + 2 + PDF_TICKS + fuzzPerFormat
+        total = n * (n + 2) + 2 + 6 + 5 + SPEED_RUNS * 4 + PHOTOS + fuzzPerFormat * n + 3 + PDF_TICKS + fuzzPerFormat
         ImageEngineClient(context).use { engine -> PdfEngineClient(context).use { pdf ->
             section("Converting every format") { conversions(engine) }
             section("Rotated photos") { orientation(engine) }
@@ -755,6 +755,17 @@ class SelfTest(
         val readOnly = { i: Intent -> i.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0 && i.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION == 0 }
         report(readOnly(share) && readOnly(inner), "S8: share grants read-only access to one file")
         tick()
+        // By now real jobs, thumbnails and the editor have run, so a PDF parser used here would have been loaded.
+        // Names, not classes: naming the class would load it. scripts/check_parsers.py checks they still exist.
+        val find = ClassLoader::class.java.getDeclaredMethod("findLoadedClass", String::class.java).apply { isAccessible = true }
+        val loaded = { name: String -> find.invoke(SelfTest::class.java.classLoader, name) != null }
+        val parsers = PDF_PARSERS.filter(loaded)
+        val control = loaded("io.github.timefreak7.fileforge.pdf.PdfEngineClient")
+        report(
+            control && parsers.isEmpty(),
+            "S4: PDF parsers loaded in the main process: ${if (!control) "could not tell" else parsers.joinToString().ifEmpty { "none" }}",
+        )
+        tick()
     }
 
     private fun write(bitmap: Bitmap, format: Format, name: String): File {
@@ -802,6 +813,12 @@ class SelfTest(
         const val SPEED_RUNS = 3
         /** Checks in the PDF sections, not counting the PDF fuzz pass. */
         const val PDF_TICKS = 4 + 3 + 4 + 2 + 3 + 7 + 9
+        val PDF_PARSERS = listOf(
+            "com.tom_roush.pdfbox.pdmodel.PDDocument",
+            "com.tom_roush.pdfbox.pdfparser.PDFParser",
+            "io.github.timefreak7.fileforge.pdf.PdfOps",
+            "io.github.timefreak7.fileforge.pdf.PdfEdit",
+        )
     }
 
     private fun describe(o: Outcome) = when (o) {
