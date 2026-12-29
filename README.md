@@ -4,7 +4,7 @@
 
 An Android app that converts and edits images and PDFs on the phone, fully offline. It has no network permission, so nothing you open in it can leave the phone. Made for family use, on Android 16 and newer.
 
-**Status:** in development, no release yet. Images and PDFs work; video and audio are planned. What is built, measured and still open is in [docs/](docs).
+**Status:** in development, no release yet. Images and PDFs work; video and audio come after v1. What is built, measured and still open is in [docs/](docs).
 
 ## What it does
 

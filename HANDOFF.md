@@ -6,6 +6,8 @@ Written 12 Nov 2026 after a full read-through audit. This file is everything nee
 
 **Updated 29 Dec 2026:** version 0.1.1 on branch `home-pick-files`, waiting for the owner's phone check before it is merged. On Home, Pick files is fixed above the bottom bar (`PickFilesBar`, in the Scaffold's bottom bar), so the list's bottom padding always covers its height. `scripts/ui_check.py home-upright` and `home-sideways` check it on the emulator and keep screenshots with the run.
 
+**v1 is images and PDFs only** (owner, 29 Dec 2026). Video and audio come after it. M2 is scoped in `docs/m2.md`, waiting for the owner's OK; nothing in it is built.
+
 ## 1. Where things are
 
 - **Repository:** `TIMEFREAK7/FileForge` (public, MIT).
@@ -104,7 +106,7 @@ Smaller defects. Fixed with M1, except the two marked **open**:
 
 - **Phase 2 gate still open:** the Full self-test (1,000 mutated PDFs), airplane mode for PDF tools, a real scanned PDF and a real protected PDF.
 - **Phase 3 gate still open:** every on-phone check in `docs/phase3.md` is "Not yet tried".
-- **Phase 4 (video and audio) not started.** `engine-media` holds only a LAME wrapper that encodes a whole buffer in memory and divides by `channels` unchecked; it needs a streaming rewrite. No Media3, no video or audio formats, no share filter for them.
+- **Phase 4 (video and audio) not started; after v1.** `engine-media` holds only a LAME wrapper that encodes a whole buffer in memory and divides by `channels` unchecked; it needs a streaming rewrite. No Media3, no video or audio formats, no share filter for them.
 - **Tests:** 30 unit tests in `core`, `engine-image` and `engine-pdf`. Nothing covers `JobStore` JSON round-trips, `JobQueue.opFor`, or the organiser's `move` and `splitBefore`. S8, S13 and S14 are checked by the debug self-tests, which CI now runs on an emulator. The S4 instrumented test and the 20-files-per-format corpus do not exist. CI compiles the instrumented tests but never runs them.
 - **Screens and options:** no Folders screen, no page-range option in the options sheet, no "More" segment.
 - **Notifications:** no completion notification; the progress notification has no tap action and no Cancel.
@@ -162,9 +164,9 @@ Each milestone ends with CI green. Do them in order unless the owner's answers c
 | M3 | UI consistency | Section 7 done. Owner checks light and dark mode, large font, and TalkBack on the phone. |
 | M4 | Missing v1 pieces, not media | Completion notification with a tap action, licences list, page-range option, dead-donut message, Folders screen (Q8 may change this). |
 | M5 | Toolchain upgrade | Section 8 applied, lockfiles and verification metadata refreshed, R8 `profile` build re-checked on the phone including the PDF features. |
-| M6 | Phase 4: media | Per the spec's Phase 4 gate: Media3 Transformer in `:media`, streaming MP3, limits and timeouts for video. |
-| M7 | Visual design | Liquid-glass surfaces, shape morphing, shared-element transitions, icon family (Q5). |
-| Release | v1 | Phases 0 to 4 passed, plus S12 (MobSF scan) and S15 (offline key, published SHA-256). |
+| M6 (after v1) | Phase 4: media | Per the spec's Phase 4 gate: Media3 Transformer in `:media`, streaming MP3, limits and timeouts for video. |
+| M7 (after v1) | Visual design | Liquid-glass surfaces, shape morphing, shared-element transitions, icon family (Q5). |
+| Release (after M5) | v1 | Phases 0 to 3 passed, plus S12 (MobSF scan) and S15 (offline key, published SHA-256). |
 
 ## 10. Questions for the owner before starting
 
@@ -183,7 +185,7 @@ Ask these first. Each has a default so work can proceed on the parts that do not
 | Q7 | Upgrade the toolchain now (M5 before M1) or after the fixes? | After, so fixes are not mixed with a build migration. |
 | Q8 | Keep the first-run folder picker, or save to `Documents/FileForge` automatically with no setup, with the picker as an option in Settings? | Keep the picker; raise the alternative again at M4. |
 | Q9 | Which phones will run this, beyond the OnePlus 13: any with less memory, any on Android 17? | Assume slower phones exist; lower `MAX_IMAGE_PIXELS` only with the owner's agreement. |
-| Q10 | Is Phase 4 (video and audio) still wanted for v1, or should v1 ship as images and PDFs? | Still wanted, as M6. |
+| Q10 | Is Phase 4 (video and audio) still wanted for v1, or should v1 ship as images and PDFs? | Answered 29 Dec 2026: images and PDFs only; media comes after v1. |
 | Q11 | Does the release keystore exist yet, with its offline backup (S15)? | The key exists on the owner's own drive; the offline backup is not confirmed. Remind at the Release step. Never handle the key. |
 
 ## 11. What was not checked

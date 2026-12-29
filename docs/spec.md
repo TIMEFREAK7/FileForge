@@ -2,7 +2,7 @@
 
 Oct 26, 2026 · @Aditya
 
-A Kotlin Android app that converts and edits files fully offline, with no network permission at all, for family use, on Android 16 and newer. v1 covers images, PDF tools, signing and media; PDF↔Word follow in v2 after a feasibility spike.
+A Kotlin Android app that converts and edits files fully offline, with no network permission at all, for family use, on Android 16 and newer. v1 covers images, PDF tools and signing (video and audio moved to after v1, 29-12-2026); PDF↔Word follow in v2 after a feasibility spike.
 
 ## Brand identity and visual design
 
@@ -59,8 +59,8 @@ v1 is everything that converts well offline with Android's own APIs or small lib
 | Fill PDF forms | v1 | Existing AcroForm fields only; XFA forms are not supported and show a plain error. Values in complex scripts are flattened as a stamped image, so that field is no longer editable |
 | Redact PDF | v1 | Redacted pages are rasterised so hidden text is removed, not just covered. The output is always a full save (never incremental), with document info, XMP metadata, attachments and bookmarks stripped |
 | Password-protected PDFs | v1 | The password is asked for each job, in a prompt that opens when the job finds a protected file (and in the organiser when the file is added). Outputs stay protected with the same password by default (AES-256; the owner password is random, so the input's restrictions carry over); the prompt offers "Save without a password". PDF → images warns that images cannot have a password |
-| Video → MP4 (H.264/HEVC), resize, trim | v1 | Hardware encoders only |
-| Video → audio, audio → MP3, M4A (AAC) or WAV | v1 | MP3 through a bundled LAME encoder; M4A through the platform encoder |
+| Video → MP4 (H.264/HEVC), resize, trim | after v1 | Hardware encoders only |
+| Video → audio, audio → MP3, M4A (AAC) or WAV | after v1 | MP3 through a bundled LAME encoder; M4A through the platform encoder |
 | PDF → Word (DOCX) | v2 | pdf2docx via Chaquopy, after the Phase 0 spike passes |
 | Word → PDF | v2 | LibreOffice engine, built from Collabora Office's Android source |
 | Editing existing PDF text | Out | Use PDF → Word → PDF when needed |
@@ -201,12 +201,12 @@ No phase starts until the one before it passes its gate. Performance figures are
 | 5. PDF → Word (v2) | engine-python | Text and simple tables survive on 20 test PDFs, checked by hand; layout loss is labelled in the app; S6 zip-bomb tests pass |
 | 6. Word → PDF (v2) | engine-office | 20 test DOCX files match a desktop LibreOffice export page for page |
 
-v1 release = Phases 0–4 passed, plus S12 and S15.
+v1 release = Phases 0–3 passed, plus S12 and S15. Phase 4 (media) comes after v1 (decided 29-12-2026).
 
 ## Open questions
 
 - [x] Minimum Android version: 16 (minSdk 36). Every family phone is on Android 16 or newer, so nothing is lost by it.
-- [x] Audio output: MP3 and M4A both in v1.
+- [x] Audio output: MP3 and M4A both, when media is built (after v1).
 - [x] App name: FileForge. Tagline: "Your Files, Your Way." Icon direction under Brand identity.
 - [x] Repository: public from day one, MIT licence; keystore never committed.
 - [x] Who gets the app: family only, all on Android 16 or newer. A friend on Android 15 or older cannot install it, by design.
