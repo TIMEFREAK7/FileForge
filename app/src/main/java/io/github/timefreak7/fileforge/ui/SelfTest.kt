@@ -778,7 +778,7 @@ class SelfTest(
         try {
             Debug.dumpHprofData(dump.path)
             return DataInputStream(dump.inputStream().buffered()).use { input ->
-                while (input.readByte() != 0.toByte()) Unit // the format's name
+                while (input.readByte() != 0.toByte()) { /* skip the format's name */ }
                 val idSize = input.readInt()
                 fun id() = if (idSize == 8) input.readLong() else input.readInt().toLong()
                 input.skipNBytes(8)

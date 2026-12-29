@@ -208,6 +208,7 @@ def b5(uri):
         check("B5 Discard closes the editor", wait("Pick files", 5) is not None)
     open_with(uri)
     tap("Edit pages", exact=True)
+    wait("2 pages")  # Select all does nothing until the pages are in
     tap("Select all", exact=True)
     tap("Rotate", exact=True)
     sh("input keyevent BACK")
@@ -284,7 +285,7 @@ def home_state():
 
 
 def scroll_home(width, height, to_end):
-    """Flings Home to its end or top: far more swipes than the test list needs, sent together to save time."""
+    """Flings Home towards its end or top, swipes sent together to save time."""
     low, high = round(height * 0.5), round(height * 0.15)
     a, b = (low, high) if to_end else (high, low)
     sh(f"for i in 1 2 3 4 5 6 7 8 9 10 11 12; do input swipe {width // 2} {a} {width // 2} {b} 150; done")
@@ -315,8 +316,11 @@ def home(modes):
         scroll_home(width, height, to_end=False)
         before, top_rows = home_state()
         screenshot(f"{file}-top")
-        scroll_home(width, height, to_end=True)
-        after, rows = home_state()
+        for _ in range(3):  # at the largest text, sideways, one round can stop a row short
+            scroll_home(width, height, to_end=True)
+            after, rows = home_state()
+            if rows and "_p012." in rows[-1][0]:
+                break
         screenshot(f"{file}-end")
         check(f"Home {name}: Pick files stays put while Recents scrolls",
               before is not None and before == after and top_rows != rows, f"{before} then {after}")
