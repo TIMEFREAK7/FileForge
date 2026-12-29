@@ -10,6 +10,7 @@ work = "2.12.0"
 heifwriter = "1.1.0"
 exifinterface = "1.4.2"
 junit = "4.13.2"
+json = "20250517"  # tests only
 coroutines = "1.11.0"
 androidx-test-runner = "1.7.0"
 androidx-test-rules = "1.7.0"
@@ -30,6 +31,7 @@ work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "w
 heifwriter = { module = "androidx.heifwriter:heifwriter", version.ref = "heifwriter" }
 exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 junit = { module = "junit:junit", version.ref = "junit" }
+json = { module = "org.json:json", version.ref = "json" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
 androidx-test-rules = { module = "androidx.test:rules", version.ref = "androidx-test-rules" }

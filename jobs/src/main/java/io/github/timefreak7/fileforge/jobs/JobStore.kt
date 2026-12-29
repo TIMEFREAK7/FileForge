@@ -66,8 +66,8 @@ data class JobRecord(
 }
 
 /** Job records as small JSON files in app storage. Excluded from backup with the rest of the app (S9). */
-class JobStore(context: Context) {
-    private val root = File(context.applicationContext.filesDir, "jobs")
+class JobStore internal constructor(private val root: File) {
+    constructor(context: Context) : this(File(context.applicationContext.filesDir, "jobs"))
 
     fun dir(id: String) = File(root, id)
     fun inputDir(id: String) = File(dir(id), "in")

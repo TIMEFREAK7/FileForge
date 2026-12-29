@@ -28,4 +28,7 @@ dependencies {
     api(project(":engine-pdf"))
     api(libs.work.runtime.ktx)
     implementation(libs.coroutines.android)
+    testImplementation(libs.junit)
+    // Android's JSON classes are empty stubs in unit tests.
+    testImplementation(libs.json)
 }
