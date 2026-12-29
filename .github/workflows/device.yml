@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        checks: [b2, b3, b5, b7, self-test]
+        checks: [b2, b3, b5, b7, home, self-test]
     steps:
       - uses: actions/checkout@v4
 
@@ -55,6 +55,13 @@ jobs:
         run: |
           adb install app/build/outputs/apk/debug/app-debug.apk
           python3 scripts/ui_check.py ${{ matrix.checks }}
+
+      - name: Keep the screenshots of Home
+        if: always() && matrix.checks == 'home'
+        uses: actions/upload-artifact@v4
+        with:
+          name: home-screenshots
+          path: screenshots/
 
       - name: Show what was on screen
         if: failure()

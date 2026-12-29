@@ -25,5 +25,8 @@ signing.properties
 # Real family test files stay local (see spec: test corpus)
 corpus-private/
 
+# Screenshots from scripts/ui_check.py
+/screenshots/
+
 # Python
 __pycache__/

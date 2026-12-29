@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""UI checks that need a running app: B2 (rotation), B3 (donut at the edge), B5 (Back), B7 (file:// share).
+"""UI checks that need a running app: B2 (rotation), B3 (donut at the edge), B5 (Back), B7 (file:// share),
+and Home (Pick files stays put above the bottom bar).
 
 Drives a debug build on an EMULATOR over adb (it changes rotation, dark mode and font size, then puts
 them back). Install the app first; a fresh install is fine, the first-run folder is picked here.
 
   python scripts/ui_check.py             all the UI checks
   python scripts/ui_check.py b3 b7       only these
+  python scripts/ui_check.py home        also saves screenshots of Home in screenshots/
   python scripts/ui_check.py self-test   the app's own Quick self-tests, read off the screen
 """
 import re
@@ -19,6 +21,7 @@ from pathlib import Path
 APP = "io.github.timefreak7.fileforge"
 ACTIVITY = f"{APP}/.MainActivity"
 DUMP = "/sdcard/ffcheck.xml"
+SHOTS = Path("screenshots")
 failures = []
 
 
@@ -76,23 +79,25 @@ def check(name, ok, detail=""):
         failures.append(name)
 
 
-def test_pdf():
-    objects = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Count 2/Kids[3 0 R 4 0 R]>>"]
-    objects += [b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<<>>>>"] * 2
+def test_pdf(pages):
+    kids = b" ".join(b"%d 0 R" % (3 + i) for i in range(pages))
+    objects = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Count %d/Kids[%s]>>" % (pages, kids)]
+    objects += [b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<<>>>>"] * pages
     out, offsets = b"%PDF-1.4\n", []
     for i, body in enumerate(objects, 1):
         offsets.append(len(out))
         out += b"%d 0 obj\n%s\nendobj\n" % (i, body)
     xref = len(out)
-    out += b"xref\n0 5\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % o for o in offsets)
-    return out + b"trailer<</Size 5/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % xref
+    size = len(objects) + 1
+    out += b"xref\n0 %d\n" % size + b"0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    return out + b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % (size, xref)
 
 
-def shared_uri(name):
+def shared_uri(name, pages=2):
     """Puts a PDF in Downloads and returns its content:// address."""
     with tempfile.TemporaryDirectory() as d:
         local = Path(d) / name
-        local.write_bytes(test_pdf())
+        local.write_bytes(test_pdf(pages))
         adb("push", str(local), f"/sdcard/Download/{name}")
     sh(f"content call --uri content://media --method scan_file --arg /sdcard/Download/{name}")
     row = sh(f"content query --uri content://media/external/file --projection _id --where \"_display_name='{name}'\"")
@@ -255,6 +260,96 @@ def b7(_uri):
     check("B7 a shared file:// address is ignored", wait("Tap a format", 4) is None)
 
 
+def bounds(node):
+    return tuple(map(int, re.findall(r"\d+", node.get("bounds"))))
+
+
+def pick_button():
+    """Bounds of the whole Pick files button (the smallest clickable thing around its label), or None."""
+    label = find("Pick files", exact=True)
+    if label is None:
+        return None
+    x, y = centre(label)
+    around = [b for b in (bounds(n) for n in nodes() if n.get("clickable") == "true") if b[0] <= x <= b[2] and b[1] <= y <= b[3]]
+    return min(around, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), default=None)
+
+
+def recent_rows():
+    """(description, bounds) of the Recents rows on screen, top to bottom."""
+    rows = [(n.get("content-desc"), bounds(n)) for n in nodes() if "Long-press to convert again" in (n.get("content-desc") or "")]
+    return sorted(rows, key=lambda r: r[1][1])
+
+
+def scroll_home(to_end):
+    """Scrolls Home as far as it goes; returns every row seen on the way."""
+    _, _, width, height = bounds(nodes()[0])
+    button = pick_button()
+    low = button[1] - 20 if button and button[1] > height // 2 else round(height * 0.65)
+    high = round(height * 0.15)
+    a, b = (low, high) if to_end else (high, low)
+    seen, last = set(), None
+    for _ in range(30):
+        shown = [(n.get("text"), n.get("content-desc"), n.get("bounds")) for n in nodes()]
+        seen |= {desc for desc, _ in recent_rows()}
+        if shown == last:
+            break
+        last = shown
+        sh(f"input swipe {width // 2} {a} {width // 2} {b} 300")
+        time.sleep(1)
+    return seen
+
+
+def screenshot(name):
+    SHOTS.mkdir(exist_ok=True)
+    png = subprocess.run(["adb", "-e", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout
+    (SHOTS / f"{name}.png").write_bytes(png)
+
+
+def home(_uri):
+    pages = 12
+    open_with(shared_uri("ffhome.pdf", pages))
+    tap("JPG pages", exact=True)
+    if wait(".jpg. Long-press", 30) is None:
+        raise SystemExit("Set-up step failed: nothing in Recents.")
+    time.sleep(10)  # the other pages
+    # A fresh start clears the "View" message, which would sit over the list.
+    sh(f"am force-stop {APP}; am start -n {ACTIVITY}")
+    wait("Pick files")
+    upright, sideways = "settings put system user_rotation 0", "settings put system user_rotation 1"
+    normal, large = "settings put system font_scale 1.0", "settings put system font_scale 2.0"
+    for name, commands in (
+        ("upright", (upright, normal)),
+        ("upright, largest text", (upright, large)),
+        ("sideways", (sideways, normal)),
+        ("sideways, largest text", (sideways, large)),
+        ("dark", (upright, normal, "cmd uimode night yes")),
+    ):
+        for command in commands:
+            sh(command)
+        time.sleep(3)
+        file = name.replace(", ", "-").replace(" ", "-")
+        scroll_home(to_end=False)
+        before = pick_button()
+        screenshot(f"{file}-top")
+        seen = scroll_home(to_end=True)
+        after = pick_button()
+        screenshot(f"{file}-end")
+        check(f"Home {name}: Pick files stays put while Recents scrolls", before is not None and before == after, f"{before} then {after}")
+        rows = recent_rows()
+        clear = bool(rows and after) and rows[-1][1][3] <= after[1]
+        check(f"Home {name}: the last of {len(seen)} files ends above the button", clear and len(seen) >= pages, str(rows[-1:]))
+        if rows:
+            x0, y0, x1, y1 = rows[-1][1]
+            x, y = x0 + (x1 - x0) // 4, (y0 + y1) // 2
+            sh(f"input motionevent DOWN {x} {y}; sleep 1.8; input motionevent UP {x} {y}")
+            check(f"Home {name}: long-press on the last file opens the donut", wait("Tap a format", 5) is not None)
+            sh("input keyevent BACK")
+            time.sleep(1)
+    tap("Jobs", exact=True)
+    time.sleep(1)
+    check("Home: Pick files is not on the Jobs tab", pick_button() is None)
+
+
 def self_test():
     """Runs Quick and prints every result line."""
     tap("Settings", exact=True)
@@ -297,12 +392,12 @@ def main():
             self_test()
             return 1 if failures else 0
         uri = shared_uri("ffcheck.pdf")
-        for name, run in (("b2", b2), ("b5", b5), ("b3", b3), ("b7", b7)):
+        for name, run in (("b2", b2), ("b5", b5), ("b3", b3), ("b7", b7), ("home", home)):
             if not sys.argv[1:] or name in sys.argv[1:]:
                 run(uri)
     finally:
         for command in ("settings put system user_rotation 0", "settings put system font_scale 1.0", "cmd uimode night no",
-                        "rm -f /sdcard/Download/ffcheck.pdf"):
+                        "rm -f /sdcard/Download/ffcheck.pdf /sdcard/Download/ffhome.pdf"):
             sh(command)
     print(f"{len(failures)} failed" if failures else "All passed")
     return 1 if failures else 0
