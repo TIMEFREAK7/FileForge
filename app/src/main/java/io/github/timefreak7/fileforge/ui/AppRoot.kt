@@ -205,23 +205,27 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                NavigationBar {
-                    Tab.entries.forEach { t ->
-                        NavigationBarItem(
-                            selected = tab == t,
-                            onClick = { tab = t },
-                            label = { Text(t.label) },
-                            icon = {
-                                Icon(
-                                    when (t) {
-                                        Tab.Home -> Icons.Filled.Home
-                                        Tab.Jobs -> Icons.AutoMirrored.Filled.List
-                                        Tab.Settings -> Icons.Filled.Settings
-                                    },
-                                    contentDescription = null,
-                                )
-                            },
-                        )
+                // The list's bottom padding is this bar's measured height, so the last recent file always clears the button.
+                Column {
+                    if (tab == Tab.Home) PickFilesBar { filePicker.launch(arrayOf("image/*", "application/pdf")) }
+                    NavigationBar {
+                        Tab.entries.forEach { t ->
+                            NavigationBarItem(
+                                selected = tab == t,
+                                onClick = { tab = t },
+                                label = { Text(t.label) },
+                                icon = {
+                                    Icon(
+                                        when (t) {
+                                            Tab.Home -> Icons.Filled.Home
+                                            Tab.Jobs -> Icons.AutoMirrored.Filled.List
+                                            Tab.Settings -> Icons.Filled.Settings
+                                        },
+                                        contentDescription = null,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             },
@@ -230,7 +234,6 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
                 Tab.Home -> HomeScreen(
                     recents = remember(jobs) { recentOutputs(jobs) },
                     contentPadding = padding,
-                    onPickFiles = { filePicker.launch(arrayOf("image/*", "application/pdf")) },
                     onEditPdf = { pdfPicker.launch(arrayOf("application/pdf")) },
                     onMarkUpPdf = { editorPicker.launch(arrayOf("application/pdf")) },
                     drag = DonutDrag(

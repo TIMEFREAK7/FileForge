@@ -17,6 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,11 +57,23 @@ class DonutDrag(
     val onCancel: () -> Unit,
 )
 
+/** Home's main button, fixed above the bottom bar. A Surface, so touches beside the button do not reach the list behind it. */
+@Composable
+fun PickFilesBar(onPickFiles: () -> Unit) {
+    Surface {
+        Button(
+            onClick = onPickFiles,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp),
+        ) {
+            Text("Pick files", style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
 @Composable
 fun HomeScreen(
     recents: List<RecentOutput>,
     contentPadding: PaddingValues,
-    onPickFiles: () -> Unit,
     onEditPdf: () -> Unit,
     onMarkUpPdf: () -> Unit,
     drag: DonutDrag,
@@ -80,11 +93,6 @@ fun HomeScreen(
             Column {
                 Text("FileForge", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
                 Text("Your Files, Your Way.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        item {
-            Button(onClick = onPickFiles, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                Text("Pick files", style = MaterialTheme.typography.titleMedium)
             }
         }
         item {
