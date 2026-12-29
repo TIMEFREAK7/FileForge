@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.timefreak7.fileforge.core.Format
 import io.github.timefreak7.fileforge.core.Limits
+import io.github.timefreak7.fileforge.core.PageOrder
 import io.github.timefreak7.fileforge.image.ParserFailure
 import io.github.timefreak7.fileforge.jobs.AppSettings
 import io.github.timefreak7.fileforge.jobs.IncomingFile
@@ -213,13 +214,13 @@ fun PdfPagesScreen(start: List<IncomingFile>, onQueued: (String) -> Unit, onClos
                     items.removeAll { it.key in selected }
                     selected = emptySet()
                 }) { Text("Delete") }
-                OutlinedButton(enabled = some, onClick = { move(items, selected, earlier = true) }) { Text("Move earlier") }
-                OutlinedButton(enabled = some, onClick = { move(items, selected, earlier = false) }) { Text("Move later") }
+                OutlinedButton(enabled = some, onClick = { PageOrder.move(items, earlier = true) { it.key in selected } }) { Text("Move earlier") }
+                OutlinedButton(enabled = some, onClick = { PageOrder.move(items, earlier = false) { it.key in selected } }) { Text("Move later") }
                 OutlinedButton(enabled = !loading, onClick = { picker.launch(arrayOf("application/pdf")) }) { Text("Add PDF") }
                 OutlinedButton(enabled = some && chosen.size < items.size, onClick = {
                     queue("Extracting ${chosen.size} pages", pages = chosen.map { it.ref })
                 }) { Text("Extract selected") }
-                val splits = splitBefore(items, selected)
+                val splits = PageOrder.splitBefore(items) { it.key in selected }.map { part -> part.map { it.ref } }
                 OutlinedButton(enabled = splits.size > 1, onClick = {
                     queue("Splitting into ${splits.size} PDFs", splits = splits)
                 }) { Text("Split before selected") }
@@ -264,28 +265,4 @@ private fun PageTile(
             Text("${position + 1}", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-}
-
-
-/** Moves every selected page one step, keeping selected neighbours together. */
-private fun move(items: MutableList<PageItem>, selected: Set<Int>, earlier: Boolean) {
-    val indices = if (earlier) 1 until items.size else (items.size - 2 downTo 0)
-    for (i in indices) {
-        val j = if (earlier) i - 1 else i + 1
-        if (items[i].key in selected && items[j].key !in selected) {
-            val page = items[i]
-            items[i] = items[j]
-            items[j] = page
-        }
-    }
-}
-
-/** Page groups for a split: a new file starts at each selected page (the first page always starts one). */
-private fun splitBefore(items: List<PageItem>, selected: Set<Int>): List<List<PageRef>> {
-    val parts = mutableListOf<MutableList<PageRef>>()
-    items.forEachIndexed { i, item ->
-        if (i == 0 || item.key in selected) parts += mutableListOf<PageRef>()
-        parts.last() += item.ref
-    }
-    return parts
 }
