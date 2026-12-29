@@ -325,12 +325,14 @@ def home(modes):
         if rows:
             x0, y0, x1, y1 = rows[-1][1]
             x, y = x0 + (x1 - x0) // 4, (y0 + y1) // 2
-            sh(f"input motionevent DOWN {x} {y}; sleep 1.2; input motionevent UP {x} {y}")
+            sh(f"input motionevent DOWN {x} {y}; sleep 1.8; input motionevent UP {x} {y}")
             opened = wait("Tap a format", 5) is not None
             check(f"Home {name}: long-press on the last file opens the donut", opened)
             if opened:
                 sh("input keyevent BACK")
                 time.sleep(1)
+            else:
+                screenshot(f"{file}-long-press-failed")
     tap("Jobs", exact=True)
     time.sleep(1)
     check("Home: Pick files is not on the Jobs tab", find("Pick files") is None)
