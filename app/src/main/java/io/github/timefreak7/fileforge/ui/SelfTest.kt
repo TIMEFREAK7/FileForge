@@ -9,6 +9,7 @@ import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.os.Debug
 import android.os.ParcelFileDescriptor
 import android.os.SharedMemory
 import android.provider.DocumentsContract
@@ -31,6 +32,7 @@ import io.github.timefreak7.fileforge.jobs.JobStore
 import io.github.timefreak7.fileforge.pdf.EditSpec
 import io.github.timefreak7.fileforge.pdf.PageRef
 import io.github.timefreak7.fileforge.pdf.PdfEngineClient
+import java.io.DataInputStream
 import java.io.File
 import java.security.MessageDigest
 import kotlin.random.Random
@@ -756,16 +758,51 @@ class SelfTest(
         report(readOnly(share) && readOnly(inner), "S8: share grants read-only access to one file")
         tick()
         // By now real jobs, thumbnails and the editor have run, so a PDF parser used here would have been loaded.
-        // Names, not classes: naming the class would load it. scripts/check_parsers.py checks they still exist.
-        val find = ClassLoader::class.java.getDeclaredMethod("findLoadedClass", String::class.java).apply { isAccessible = true }
-        val loaded = { name: String -> find.invoke(SelfTest::class.java.classLoader, name) != null }
-        val parsers = PDF_PARSERS.filter(loaded)
-        val control = loaded("io.github.timefreak7.fileforge.pdf.PdfEngineClient")
+        // scripts/check_parsers.py checks these names still exist.
+        val loaded = loadedClasses()
+        val parsers = PDF_PARSERS.filter { it in loaded }
+        val control = "io.github.timefreak7.fileforge.pdf.PdfEngineClient" in loaded
         report(
             control && parsers.isEmpty(),
             "S4: PDF parsers loaded in the main process: ${if (!control) "could not tell" else parsers.joinToString().ifEmpty { "none" }}",
         )
         tick()
+    }
+
+    /**
+     * Every class loaded in this process, from a heap dump's class table. Asking the class loader does not work:
+     * on Android, findLoadedClass loads the class it is asked about.
+     */
+    private fun loadedClasses(): Set<String> {
+        val dump = File(dir, "classes.hprof")
+        try {
+            Debug.dumpHprofData(dump.path)
+            return DataInputStream(dump.inputStream().buffered()).use { input ->
+                while (input.readByte() != 0.toByte()) Unit // the format's name
+                val idSize = input.readInt()
+                fun id() = if (idSize == 8) input.readLong() else input.readInt().toLong()
+                input.skipNBytes(8)
+                val names = HashMap<Long, String>()
+                val classes = HashSet<Long>()
+                while (true) {
+                    val tag = input.read()
+                    if (tag < 0) break
+                    input.skipNBytes(4)
+                    val length = input.readInt().toLong() and 0xFFFFFFFFL
+                    when (tag) {
+                        1 -> names[id()] = String(ByteArray((length - idSize).toInt()).also(input::readFully))
+                        2 -> {
+                            input.skipNBytes(8L + idSize)
+                            classes += id()
+                        }
+                        else -> input.skipNBytes(length)
+                    }
+                }
+                classes.mapNotNullTo(HashSet()) { names[it]?.replace('/', '.') }
+            }
+        } finally {
+            dump.delete()
+        }
     }
 
     private fun write(bitmap: Bitmap, format: Format, name: String): File {
