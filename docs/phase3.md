@@ -2,7 +2,7 @@
 
 Scope from [spec.md](spec.md#build-phases-and-testing-gates): annotate, sign, fill forms, redact.
 
-**Started before the Phase 2 gate closed.** Still open there: the Full self-test (1,000 mutated files per format), airplane mode for the PDF tools, and a real scanned and a real protected PDF. Phase 3 must not go to the family before those pass.
+**Started before the Phase 2 gate closed.** Still open there: airplane mode for the PDF tools, and a real scanned and a real protected PDF. Phase 3 must not go to the family before those pass.
 
 ## What is built
 

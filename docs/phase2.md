@@ -38,7 +38,7 @@ Send screenshots of step 1 and anything that looked wrong.
 | 300-page merge and split | Merge 300 + 300 → 600 pages in 562 ms; split into 10 × 30 pages in 1.5 s; no memory failure |
 | Scanned PDF compression | 7,366 KB → 1,452 KB (81% smaller), page difference 2 of 255 |
 | JPEG encode in the isolated process | Bitmap.compress 10,125 ms vs YuvImage 302 ms: the YuvImage route is confirmed |
-| Fuzz PDF × 50 (Quick) | App survived; 0 reader crashes, 0 timeouts. The 1,000-file Full run is still to do |
+| Fuzz PDF × 50 (Quick) | App survived; 0 reader crashes, 0 timeouts. Full, × 1,000, passed on GitHub's emulator on 29-12-2026: 591 read, 409 rejected cleanly, 0 crashes, 0 timeouts |
 | Real files from the app | Compress (a lean PDF correctly saved nothing), photo → PDF, HEIC → JPG, merge, JPG pages |
 | Fixed | Each share or Open with left another FileForge card in recent apps; the activity is now single-task |
 | Protected PDFs (self-test, Oct 31) | Gate passed: a real merge job asked for the password, caught a wrong one, and the output asked for the same password. S14: password found nowhere in app storage |
@@ -52,4 +52,4 @@ Send screenshots of step 1 and anything that looked wrong.
 - Merge, split and page tools keep the pages' content, but **form fields stop working, bookmarks are dropped and links within the document may break**; compress keeps all three. Images inside form XObjects are not compressed.
 - Compress replaces an image only when the JPEG is smaller; a PDF that is already lean comes back with a note and no copy.
 - No "grid of PDF tools" on Home: merge, compress and PDF → images are donut segments, and the organiser has its own button.
-- Gaps carried from Phase 1 (liquid-glass look, Folders screen, S4 instrumented test) still stand.
+- Gaps carried from Phase 1 (liquid-glass look, Folders screen) still stand.

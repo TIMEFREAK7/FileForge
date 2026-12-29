@@ -4,9 +4,9 @@ Written 12 Nov 2026 after a full read-through audit. This file is everything nee
 
 **Updated 22 Dec 2026:** M0 and M1 are done and merged into `main`. Not yet tried on a phone: next are the owner's phone checks, then M2.
 
-**Updated 29 Dec 2026:** version 0.1.1 on branch `home-pick-files`, waiting for the owner's phone check before it is merged. On Home, Pick files is fixed above the bottom bar (`PickFilesBar`, in the Scaffold's bottom bar), so the list's bottom padding always covers its height. `scripts/ui_check.py home-upright` and `home-sideways` check it on the emulator and keep screenshots with the run.
+**Updated 29 Dec 2026:** branch `home-pick-files` (version 0.1.1) waits for the owner's phone check before it is merged. On Home, Pick files is fixed above the bottom bar (`PickFilesBar`, in the Scaffold's bottom bar), so the list's bottom padding always covers its height. `scripts/ui_check.py home-upright` and `home-sideways` check it on the emulator and keep screenshots with the run.
 
-**v1 is images and PDFs only** (owner, 29 Dec 2026). Video and audio come after it. M2 is scoped in `docs/m2.md`, waiting for the owner's OK; nothing in it is built.
+**v1 is images and PDFs only** (owner, 29 Dec 2026). Video and audio come after it. M2 is in `docs/m2.md`: parts A and B (tests and GitHub checks) are built on branch `m2-gates`, version 0.1.2, not merged; part C is the owner's phone session.
 
 ## 1. Where things are
 
@@ -46,7 +46,8 @@ These come from the spec's Security table. A change that breaks one is wrong eve
   - `./gradlew assembleRelease assembleDebug assembleDebugAndroidTest :tools:permission-canary:assembleRelease`
   - `./gradlew testDebugUnitTest :core:test :app:lintDebug :jobs:lintDebug :engine-image:lintDebug :engine-pdf:lintDebug`
   - `python3 scripts/check_manifest.py <release apk> --allow-exported scripts/exported-allowlist.txt`
-- **An Android 16 emulator runs in CI** (`.github/workflows/device.yml`) on every push: the Quick self-tests and `scripts/ui_check.py` (rotation, donut, Back, shared addresses). The Android 17 emulator does not start on the owner's office laptop.
+- **An Android 16 emulator runs in CI** (`.github/workflows/device.yml`) on every push: the Quick self-tests and `scripts/ui_check.py` (rotation, donut, Back, shared addresses, Home). Weekly on `main`, or by hand, it runs the Full self-tests instead of Quick.
+- **S4 has two checks:** a self-test line for PDF parsers and `scripts/check_parsers.py` for all of them. A new use of a parser must be added to that script's list, with the reason. The Android 17 emulator does not start on the owner's office laptop.
 - **No phone here.** What the emulator cannot show (motion, TalkBack, other readers, HEIC output) is run by the owner on a OnePlus 13, who sends screenshots. Say exactly what to tap and what to send back.
 - **The audit was a code read, not a run.** Before fixing a bug below, reproduce it: a unit test where the logic is pure, otherwise a new self-test line in `app/ui/SelfTest.kt`.
 - **Small commits, one concern each,** with CI green before moving on. Never skip or disable a test to get green.
@@ -104,16 +105,15 @@ Smaller defects. Fixed with M1, except the two marked **open**:
 
 ## 6. Missing against the spec
 
-- **Phase 2 gate still open:** the Full self-test (1,000 mutated PDFs), airplane mode for PDF tools, a real scanned PDF and a real protected PDF.
+- **Phase 2 gate still open:** airplane mode for PDF tools, a real scanned PDF and a real protected PDF. (The Full self-test passed on the emulator on 29 Dec 2026.)
 - **Phase 3 gate still open:** every on-phone check in `docs/phase3.md` is "Not yet tried".
 - **Phase 4 (video and audio) not started; after v1.** `engine-media` holds only a LAME wrapper that encodes a whole buffer in memory and divides by `channels` unchecked; it needs a streaming rewrite. No Media3, no video or audio formats, no share filter for them.
-- **Tests:** 30 unit tests in `core`, `engine-image` and `engine-pdf`. Nothing covers `JobStore` JSON round-trips, `JobQueue.opFor`, or the organiser's `move` and `splitBefore`. S8, S13 and S14 are checked by the debug self-tests, which CI now runs on an emulator. The S4 instrumented test and the 20-files-per-format corpus do not exist. CI compiles the instrumented tests but never runs them.
+- **Tests:** 45 unit tests in `core`, `engine-image`, `engine-pdf` and `jobs`. S8, S13 and S14 are checked by the debug self-tests, which CI now runs on an emulator. The 20-files-per-format corpus does not exist. CI compiles the instrumented tests but never runs them.
 - **Screens and options:** no Folders screen, no page-range option in the options sheet, no "More" segment.
 - **Notifications:** no completion notification; the progress notification has no tap action and no Cancel.
 - **Licences:** the in-app list omits PDFBox-Android (Apache 2.0, ships in the APK).
 - **Visual design:** liquid-glass surfaces, shape morphing, shared-element transitions and the feature icon family are not built.
 - **Repository:** no release, no install notes for family members.
-- **CI:** actions are pinned by tag, not commit SHA; there is no scheduled run, so the OSV scan only fires on a push.
 
 ## 7. UI and UX consistency pass
 
@@ -160,7 +160,7 @@ Each milestone ends with CI green. Do them in order unless the owner's answers c
 | --- | --- | --- |
 | M0 (done) | Land the project | `main` has a README: what the app is, how to build, how to install, where the spec is. `docs/phase0.md` fixed. |
 | M1 (done; phone check open) | Correctness | B1 to B7 fixed, each with a test that failed before the fix. The smaller defects in section 5 fixed where cheap. Owner re-runs Quick self-tests on the phone. |
-| M2 | Close the open gates | Owner runs the Phase 2 and Phase 3 phone checklists; results recorded in the phase docs; anything they find is fixed. Unit tests added for `JobStore`, `opFor`, `move`, `splitBefore`. CI gets a weekly schedule and SHA-pinned actions. |
+| M2 (built; phone session open) | Close the open gates | Owner runs the Phase 2 and Phase 3 phone checklists; results recorded in the phase docs; anything they find is fixed. Unit tests added for `JobStore`, `opFor`, `move`, `splitBefore`. CI gets a weekly schedule and SHA-pinned actions. |
 | M3 | UI consistency | Section 7 done. Owner checks light and dark mode, large font, and TalkBack on the phone. |
 | M4 | Missing v1 pieces, not media | Completion notification with a tap action, licences list, page-range option, dead-donut message, Folders screen (Q8 may change this). |
 | M5 | Toolchain upgrade | Section 8 applied, lockfiles and verification metadata refreshed, R8 `profile` build re-checked on the phone including the PDF features. |

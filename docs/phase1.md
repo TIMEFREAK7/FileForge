@@ -61,7 +61,7 @@ Send screenshots of steps 2 and 7, and note anything that looked wrong in the ot
 
 - **Liquid-glass look, shape morphing and shared-element transitions** from the spec's motion system are not built. Phase 1 has the palette, the springy donut and the standard Material 3 components. The full look is better added once the screens are stable, so it isn't reworked twice.
 - **Folders screen** (browse a granted folder, long-press for the donut) is not built; Pick files covers choosing files for now.
-- **S4's instrumented test** (fail if a parser class loads in the main process) is not written; S4 is enforced by structure (all decoding goes through `ImageEngineClient`) and code review.
+- **S4's test:** closed 29-12-2026 by a self-test line (PDF parsers) and `scripts/check_parsers.py` (all parsers, from the source); see `m2.md`.
 - **A hung isolated process** cannot be killed by the app (different user id); after a timeout it is unbound and left for Android to reclaim. Hung files are counted in the fuzz pass.
 - **HEIC output keeps no metadata**: Android's ExifInterface cannot write HEIF.
 - The release build (R8-shrunk) runs on the phone only as the `profile` build type (same code, debug-signed); the self-tests are hidden there.
