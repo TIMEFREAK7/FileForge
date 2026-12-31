@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 /** The one activity: launcher, share target and Open-with target. */
 class MainActivity : ComponentActivity() {
     private var incoming by mutableStateOf<List<IncomingFile>?>(null)
+    private var shortcut by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -31,7 +32,13 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent) else incoming = savedInstanceState.getStringArrayList(INCOMING)?.let(::filesFromStrings)
         setContent {
             FileForgeTheme {
-                AppRoot(incoming = incoming, onIncomingHandled = { incoming = null }, debugTools = BuildConfig.DEBUG)
+                AppRoot(
+                    incoming = incoming,
+                    onIncomingHandled = { incoming = null },
+                    shortcut = shortcut,
+                    onShortcutHandled = { shortcut = null },
+                    debugTools = BuildConfig.DEBUG,
+                )
             }
         }
     }
@@ -48,6 +55,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent) {
+        intent.data?.takeIf { it.scheme == "fileforge" }?.let {
+            // From the recent-apps list Android repeats the old link.
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) shortcut = it.lastPathSegment
+            return
+        }
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
             Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press menu. The links are read in MainActivity.handle and only open a file picker. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="photos"
+        android:icon="@drawable/ic_shortcut_photos"
+        android:shortcutShortLabel="@string/shortcut_photos">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="fileforge://open/photos"
+            android:targetClass="io.github.timefreak7.fileforge.MainActivity"
+            android:targetPackage="io.github.timefreak7.fileforge" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="merge"
+        android:icon="@drawable/ic_shortcut_merge"
+        android:shortcutShortLabel="@string/shortcut_merge">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="fileforge://open/merge"
+            android:targetClass="io.github.timefreak7.fileforge.MainActivity"
+            android:targetPackage="io.github.timefreak7.fileforge" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="sign"
+        android:icon="@drawable/ic_shortcut_sign"
+        android:shortcutShortLabel="@string/shortcut_sign">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="fileforge://open/sign"
+            android:targetClass="io.github.timefreak7.fileforge.MainActivity"
+            android:targetPackage="io.github.timefreak7.fileforge" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="compress"
+        android:icon="@drawable/ic_shortcut_compress"
+        android:shortcutShortLabel="@string/shortcut_compress">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="fileforge://open/compress"
+            android:targetClass="io.github.timefreak7.fileforge.MainActivity"
+            android:targetPackage="io.github.timefreak7.fileforge" />
+    </shortcut>
+</shortcuts>

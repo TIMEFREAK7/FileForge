@@ -93,7 +93,13 @@ private val DocumentsFolder: Uri =
     DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")
 
 @Composable
-fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugTools: Boolean) {
+fun AppRoot(
+    incoming: List<IncomingFile>?,
+    onIncomingHandled: () -> Unit,
+    shortcut: String?,
+    onShortcutHandled: () -> Unit,
+    debugTools: Boolean,
+) {
     val context = LocalContext.current
     val settings = remember { AppSettings(context) }
     val scope = rememberCoroutineScope()
@@ -155,6 +161,20 @@ fun AppRoot(incoming: List<IncomingFile>?, onIncomingHandled: () -> Unit, debugT
             openDonut(incoming)
             onIncomingHandled()
         }
+    }
+
+    // The long-press menu opens the matching file picker. With a PDF already open it does nothing: picking another would drop unsaved edits.
+    LaunchedEffect(shortcut, outputTree) {
+        if (shortcut == null || outputTree == null) return@LaunchedEffect
+        if (editorFiles == null && pdfPages == null) {
+            when (shortcut) {
+                "photos" -> filePicker.launch(arrayOf("image/*"))
+                "merge" -> pdfPicker.launch(arrayOf("application/pdf"))
+                "sign" -> editorPicker.launch(arrayOf("application/pdf"))
+                "compress" -> filePicker.launch(arrayOf("application/pdf"))
+            }
+        }
+        onShortcutHandled()
     }
 
     suspend fun showQueued(what: String) {

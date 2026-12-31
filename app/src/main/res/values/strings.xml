@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FileForge</string>
+    <string name="shortcut_photos">Convert photos</string>
+    <string name="shortcut_merge">Merge PDFs</string>
+    <string name="shortcut_sign">Sign a PDF</string>
+    <string name="shortcut_compress">Compress a PDF</string>
 </resources>
