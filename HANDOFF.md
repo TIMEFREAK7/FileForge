@@ -8,6 +8,8 @@ Written 12 Nov 2026 after a full read-through audit. This file is everything nee
 
 **Branch `widgets` (31 Dec 2026, 0.1.3, cut from `m2-gates`):** a long-press menu on the app icon: Convert photos, Merge PDFs, Sign a PDF, Compress a PDF. Each opens the matching file picker (`res/xml/shortcuts.xml`, `MainActivity.handle`, `AppRoot`). Not checked on the phone, not merged.
 
+**0.1.4 (1 Jan 2027, same branch):** 0.1.3 plus the new logo, a page on an anvil.
+
 **v1 is images and PDFs only** (owner, 29 Dec 2026). Video and audio come after it. M2 is in `docs/m2.md`: parts A and B (tests and GitHub checks) are built on branch `m2-gates`, version 0.1.2, not merged; part C is the owner's phone session.
 
 ## 1. Where things are
